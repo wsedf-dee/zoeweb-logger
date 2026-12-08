@@ -21,6 +21,8 @@ import { ProScreen } from './screens/pro.js';
 import { BackupsScreen } from './screens/backups.js';
 import { ExpertScreen } from './screens/expert.js';
 import { ServiceScreen } from './screens/service.js';
+import { LoggerScreen } from './screens/logger.js';
+import { LoggerController } from './logger/controller.js';
 
 export const APP_VERSION = '2026-09-08.1';
 
@@ -121,7 +123,7 @@ class App {
     this.screens = [
       new DashboardScreen(), new DrivingScreen(), new BatteryScreen(), new ChargingScreen(),
       new RangeScreen(), new ConsumptionScreen(), new ClimateScreen(), new TiresScreen(),
-      new BrakingScreen(), new DtcScreen(), new ServiceScreen(), new BackupsScreen(), new AllDataScreen(), new ProScreen(), new ExpertScreen(), new SettingsScreen(),
+      new BrakingScreen(), new LoggerScreen(), new DtcScreen(), new ServiceScreen(), new BackupsScreen(), new AllDataScreen(), new ProScreen(), new ExpertScreen(), new SettingsScreen(),
     ];
     this.current = null;
     this.transport = null;
@@ -131,6 +133,8 @@ class App {
     this.uds = null;
     this.connected = false;
     this.journal = new WriteJournal();
+    // app-level so a recording survives screen changes; uses this.poller/this.db live
+    this.logger = new LoggerController({ app: this, appVersion: APP_VERSION });
   }
 
   async start() {
@@ -162,6 +166,8 @@ class App {
     window.addEventListener('pagehide', () => { if (this.connected) this.disconnect(); });
 
     await this.reloadDb();
+    // detect recordings interrupted by a crash/reload (non-blocking)
+    this.logger.init().catch(e => console.warn('logger storage:', e));
     this.route();
     if (new URLSearchParams(location.search).has('autoconnect')) await this.connect();
   }

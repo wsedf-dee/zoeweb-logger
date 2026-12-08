@@ -1,0 +1,268 @@
+// Phase 2: persistence (MemoryBackend with failure injection), crash recovery,
+// export from storage, controller lifecycle with the real Poller/Elm327 and the
+// bundled DemoTransport (synthesized values — plumbing only, no vehicle claims).
+// Real IndexedDB + UI are covered by test/browser/logger.browser.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadDb, waitFor, sleep } from './helpers.mjs';
+import { Poller } from '../js/core/poller.js';
+import { Elm327 } from '../js/device/elm327.js';
+import { DemoTransport } from '../js/device/demo.js';
+import { LoggerSession } from '../js/logger/session.js';
+import { MemoryBackend, StorageError } from '../js/logger/storage.js';
+import { Recorder, recoverInterrupted, STATUS } from '../js/logger/recorder.js';
+import { exportStored, exportJsonl } from '../js/logger/export.js';
+import { LoggerController } from '../js/logger/controller.js';
+import { SAMPLE_COLUMNS } from '../js/logger/serialize.js';
+
+async function demoApp() {
+  const db = await loadDb('ZOE');
+  const transport = new DemoTransport();
+  transport.db = db;
+  const sent = [];
+  const write = transport.write.bind(transport);
+  transport.write = async str => { for (const l of str.split('\r')) if (l.trim()) sent.push(l.trim().toLowerCase()); return write(str); };
+  const elm = new Elm327(transport);
+  await elm.init();
+  const poller = new Poller(db, elm);
+  const app = { db, poller, transport, elm, connected: true };
+  app.disconnect = async () => { app.connected = false; await poller.stop(); app.elm.initialized = false; };
+  app.reconnect = async () => {
+    app.elm = new Elm327(transport); await app.elm.init();
+    poller.elm = app.elm; app.connected = true; poller.start();
+  };
+  poller.start();
+  return { app, db, poller, transport, sent };
+}
+
+const ctlFor = (app, backend, extra = {}) => new LoggerController({
+  app, backend, appVersion: 'test', tickMs: 50, gapMs: 100000,
+  recorder: { flushMs: 50, maxBatch: 200 }, sessionOptions: { watchdogMs: 50 },
+  env: { document: null, window: null, navigator: null }, ...extra,
+});
+
+const readOnly = sent => sent.filter(l => /^[0-9a-f]+$/.test(l)).map(l => l.substring(2, 2 + parseInt(l[1], 16) * 2))
+  .every(p => /^(21[0-9a-f]{2}|22[0-9a-f]{4})$/.test(p));
+
+test('recorder: batched writes, committed counts match storage, complete status, export from storage', { timeout: 30000 }, async () => {
+  const { app, poller, sent } = await demoApp();
+  const backend = new MemoryBackend();
+  const ctl = ctlFor(app, backend);
+  const session = await ctl.start('driving', { intervals: { fast: 300, medium: 500 } });
+  assert.equal((await backend.getSession(session.id)).status, STATUS.RECORDING);
+  await waitFor(() => (backend.samples.get(session.id)?.size ?? 0) >= 60, 15000);
+  assert.ok(backend.writes >= 2, 'written in several batches, not at the end');
+  const meta = await ctl.stop();
+  await poller.stop();
+  assert.equal(meta.status, STATUS.COMPLETE, JSON.stringify(meta.incompleteReasons));
+  assert.equal(meta.source, 'demo');
+  assert.equal(await backend.countSamples(session.id), meta.committed.samples);
+  assert.equal(meta.committed.samples, session.samples.total);
+  assert.equal(meta.committed.events, session.events.total);
+  assert.ok(readOnly(sent));
+
+  const csv = await exportStored(backend, session.id, 'csv');
+  const text = csv.chunks.join('');
+  const lines = text.trim().split('\r\n');
+  assert.equal(lines[0], SAMPLE_COLUMNS.join(','));
+  assert.equal(lines.length - 1, meta.committed.samples);
+  assert.equal(text, session.toCSV(), 'export from storage is byte-identical to the in-memory Phase 1 CSV');
+  assert.match(csv.fileName, /^zoeweb-driving-DEMO-\d{8}T\d{6}Z\.csv$/);
+
+  const j = await exportStored(backend, session.id, 'jsonl');
+  const recs = j.chunks.join('').trim().split('\n').map(l => JSON.parse(l));
+  assert.equal(recs[0].record, 'manifest');
+  assert.equal(recs[0].storage.status, 'complete');
+  assert.match(recs[0].notices[0], /^DEMO DATA/);
+  assert.equal(recs.filter(r => r.record === 'sample').length, meta.committed.samples);
+  assert.equal(recs.filter(r => r.record === 'event').length, meta.committed.events);
+  const monos = recs.slice(1).map(r => r.host_mono_ms);
+  assert.deepEqual(monos, [...monos].sort((a, b) => a - b), 'merged in acquisition order');
+  const s0 = recs.find(r => r.record === 'sample' && r.quality === 'ok');
+  for (const k of ['host_time_ms', 'unit', 'ecu', 'source', 'quality', 'time_basis']) assert.ok(k in s0, k);
+  const ev = await exportStored(backend, session.id, 'events.csv');
+  assert.match(ev.chunks.join(''), /,start,/);
+  ctl.dispose();
+});
+
+test('storage failure: quota errors are retried, reported as events and nothing is lost', { timeout: 30000 }, async () => {
+  const { app, poller } = await demoApp();
+  const backend = new MemoryBackend();
+  const errs = [];
+  const ctl = ctlFor(app, backend);
+  const session = await ctl.start('driving', { intervals: { fast: 300 } });
+  ctl.recorder.onError = (e, info) => errs.push(info);
+  backend.failNextWrites(3, 'QuotaExceededError');
+  await waitFor(() => errs.length >= 3, 10000);
+  assert.ok(errs.every(e => e.quota));
+  assert.match(ctl.status().storageError || ctl.recorder.meta.storageErrors[0].name, /QuotaExceededError/);
+  await waitFor(() => ctl.recorder.lastError === null, 15000);
+  const meta = await ctl.stop();
+  await poller.stop();
+  assert.equal(meta.lost.writeFailures, 3);
+  assert.equal(meta.lost.samples, 0);
+  assert.equal(meta.storageErrors.length, 3);
+  assert.equal(meta.committed.samples, session.samples.total, 'every sample written after recovery');
+  const types = (await backend.readEvents(session.id, { limit: 1e6 })).map(e => e.type);
+  assert.ok(types.includes('storage_error') && types.includes('storage_recovered'));
+  assert.equal(meta.status, STATUS.COMPLETE);
+  ctl.dispose();
+});
+
+test('storage permanently full: overflow is counted, recording ends INCOMPLETE and is marked in exports', { timeout: 30000 }, async () => {
+  const { app, poller } = await demoApp();
+  const backend = new MemoryBackend({ quotaRecords: 40 });
+  const ctl = ctlFor(app, backend, { recorder: { flushMs: 50, maxBatch: 10, maxPending: 30 } });
+  const session = await ctl.start('driving', { intervals: { fast: 250 } });
+  await waitFor(() => ctl.recorder.meta.lost.samples > 0, 15000);
+  assert.ok(ctl.warnings.some(w => /Storage is full/.test(w.text)));
+  const meta = await ctl.stop();
+  await poller.stop();
+  assert.equal(meta.status, STATUS.INCOMPLETE);
+  assert.ok(meta.incompleteReasons.some(r => /not saved|queue full|could not be written/.test(r)));
+  assert.ok(meta.committed.samples < session.samples.total);
+  assert.ok(session.events.toArray().some(e => e.type === 'storage_overflow'));
+  const j = await exportJsonl(backend, session.id);
+  const man = JSON.parse(j.chunks[0]);
+  assert.ok(man.notices.some(n => /^INCOMPLETE RECORDING/.test(n)));
+  assert.match((await exportStored(backend, session.id, 'csv')).fileName, /-DEMO-INCOMPLETE-/);
+  ctl.dispose();
+});
+
+test('crash recovery: unfinished recording is marked INTERRUPTED and its committed data stays exportable', { timeout: 30000 }, async () => {
+  const { app, poller } = await demoApp();
+  const backend = new MemoryBackend();
+  const ctl = ctlFor(app, backend);
+  const session = await ctl.start('charging', { intervals: { fast: 300, medium: 600 } });
+  await waitFor(() => (backend.samples.get(session.id)?.size ?? 0) >= 20, 15000);
+  // simulate the tab dying: timers stop, nothing is finalized, queued records are gone
+  session.stop('crash'); ctl.dispose(); await poller.stop();
+  const committed = (await backend.getSession(session.id)).committed.samples;
+  assert.equal((await backend.getSession(session.id)).status, STATUS.RECORDING);
+
+  // a recording in progress (heartbeat fresh) is not touched
+  assert.deepEqual(await recoverInterrupted(backend, { staleMs: 60000, now: Date.now() }), []);
+  // next app start: heartbeat stale → interrupted
+  const rec = await recoverInterrupted(backend, { staleMs: 60000, now: Date.now() + 120000 });
+  assert.equal(rec.length, 1);
+  const m = await backend.getSession(session.id);
+  assert.equal(m.status, STATUS.INTERRUPTED);
+  assert.equal(m.committed.samples, committed);
+  assert.ok(m.incompleteReasons.some(r => /interrupted/.test(r)));
+  const csv = await exportStored(backend, session.id, 'csv');
+  assert.equal(csv.rows, committed);
+  assert.match(csv.fileName, /-INCOMPLETE-/);
+  const man = JSON.parse((await exportJsonl(backend, session.id)).chunks[0]);
+  assert.equal(man.storage.status, 'interrupted');
+  assert.ok(man.notices.some(n => /INCOMPLETE RECORDING \(status: interrupted\)/.test(n)));
+});
+
+test('start refuses when disconnected or when storage cannot be written; nothing is polled', { timeout: 30000 }, async () => {
+  const { app, poller } = await demoApp();
+  const backend = new MemoryBackend();
+  const ctl = ctlFor(app, backend);
+  app.connected = false;
+  await assert.rejects(ctl.start('driving'), /connect/);
+  app.connected = true;
+  backend.failNextWrites(1, 'QuotaExceededError');
+  const jobsBefore = poller.jobs.size;
+  await assert.rejects(ctl.start('driving'), StorageError);
+  assert.equal(poller.jobs.size, jobsBefore, 'no logger job was subscribed');
+  assert.equal(ctl.active, false);
+  assert.deepEqual(await backend.listSessions(), []);
+  await poller.stop();
+  ctl.dispose();
+});
+
+test('controller lifecycle: pause/resume, USB disconnect → auto-resume on reconnect, rates', { timeout: 40000 }, async () => {
+  const { app, poller, sent } = await demoApp();
+  const backend = new MemoryBackend();
+  const ctl = ctlFor(app, backend);
+  const session = await ctl.start('driving', { intervals: { fast: 300, medium: 600 } });
+  await waitFor(() => session.samples.total > 30, 10000);
+  ctl.pause();
+  assert.equal(ctl.status().state, 'paused');
+  await sleep(120);
+  assert.equal((await backend.getSession(session.id)).status, STATUS.PAUSED);
+  ctl.resume();
+  await waitFor(() => ctl.recorder.meta.status === STATUS.RECORDING, 2000);
+
+  // USB unplug
+  await app.disconnect();
+  await waitFor(() => session.state === 'paused', 3000);
+  assert.equal(ctl.status().pauseReason, 'transport_disconnected');
+  await sleep(200);
+  assert.equal(session.state, 'paused', 'no auto-resume while disconnected');
+  // reconnect (new Elm327 on the same demo transport) → auto resume
+  await app.reconnect();
+  await waitFor(() => session.state === 'running', 5000);
+  const types = session.events.toArray().map(e => e.type);
+  for (const t of ['transport_disconnected', 'auto_resume', 'transport_reattached']) assert.ok(types.includes(t), t);
+  const n = session.samples.total;
+  await waitFor(() => session.samples.total > n + 10, 10000);
+
+  const rates = ctl.rates();
+  const r = rates.find(x => x.job === 'f:5d7') || rates.find(x => x.acquisitions > 2);
+  assert.ok(r.acquisitions > 2 && r.actualMs > 0, JSON.stringify(r));
+  const st = ctl.status();
+  assert.equal(st.source, 'demo');
+  assert.ok(st.saved > 0 && st.activeMs <= st.durationMs);
+
+  const meta = await ctl.stop();
+  await poller.stop();
+  assert.equal(meta.status, STATUS.COMPLETE, JSON.stringify(meta.incompleteReasons));
+  assert.ok(readOnly(sent));
+  assert.equal(ctl.status().state, 'idle');
+  ctl.dispose();
+});
+
+test('database change while recording stops the session; recording is finalized INCOMPLETE', { timeout: 30000 }, async () => {
+  const { app, poller } = await demoApp();
+  const backend = new MemoryBackend();
+  const ctl = ctlFor(app, backend);
+  const session = await ctl.start('charging', { intervals: { fast: 300 } });
+  await waitFor(() => session.samples.total > 5, 10000);
+  app.db = await loadDb('ZOE');          // what App.reloadDb()/autoDetectCar() do
+  await waitFor(() => ctl.status().state === 'idle', 5000);
+  await poller.stop();
+  const m = await backend.getSession(session.id);
+  assert.equal(m.status, STATUS.INCOMPLETE);
+  assert.equal(m.stopReason, 'database_changed');
+  assert.ok(m.incompleteReasons.some(r => /database_changed/.test(r)));
+  ctl.dispose();
+});
+
+test('with a sink, the in-memory ring is only a window: overflow there is not data loss', async () => {
+  const db = await loadDb('ZOE');
+  const poller = new Poller(db, null);
+  poller.running = false;
+  const got = [];
+  const s = new LoggerSession({ poller, db, profile: 'driving', source: 'simulated', maxSamples: 3, watchdogMs: 0,
+    sink: { sample: r => got.push(r), event: () => { throw new Error('sink broken'); } } });
+  // drive _record directly through a decode of all entries
+  s.lockedSource = 'simulated'; s._mono0 = 0; s.state = 'running';
+  for (let i = 0; i < 10; i++) s._record(s.resolved.entries[0], { t: i, mono: i, timeBasis: 'decode', value: i, raw: i, quality: 'ok', fresh: true });
+  assert.equal(got.length, 10);
+  assert.equal(s.samples.size, 3);
+  s.logEvent('host_hidden', {});
+  const loss = s.dataLoss();
+  assert.equal(loss.samplesDropped, 0);
+  assert.equal(loss.sinkErrors, 1, 'a failing sink is counted, never thrown');
+  assert.equal(loss.complete, false);
+  assert.throws(() => s.logEvent('Bad Type'), TypeError);
+});
+
+test('history: list newest first and delete selected', async () => {
+  const backend = new MemoryBackend();
+  const app = { connected: false };
+  const ctl = ctlFor(app, backend);
+  for (const [id, t] of [['a', 1], ['b', 3], ['c', 2]]) {
+    await backend.putSession({ id, startedAt: t, status: STATUS.COMPLETE, committed: { samples: 0 } });
+    await backend.appendBatch({ sessionId: id, samples: [{ seq: 1, t, tMono: 0 }], events: [] });
+  }
+  assert.deepEqual((await ctl.list()).map(m => m.id), ['b', 'c', 'a']);
+  await ctl.remove(['b', 'a']);
+  assert.deepEqual((await ctl.list()).map(m => m.id), ['c']);
+  assert.equal(await backend.countSamples('a'), 0);
+  ctl.dispose();
+});

@@ -63,6 +63,9 @@ export class LoggerSession {
    * @param {number} [opts.watchdogMs=1000]  link/database check period; 0 disables the timer
    * @param {string} [opts.appVersion]
    * @param {{now:()=>number, mono:()=>number}} [opts.clock]
+   * @param {{sample:(rec)=>void, event:(ev)=>void}} [opts.sink]  Phase 2: every record is
+   *        also handed to the sink (e.g. the IndexedDB recorder). With a sink the
+   *        in-memory buffers are only a recent window: their overflow is not data loss.
    */
   constructor(opts = {}) {
     const { poller, profile } = opts;
@@ -79,6 +82,8 @@ export class LoggerSession {
     this.appVersion = opts.appVersion || null;
     this.clock = opts.clock || { now: () => Date.now(), mono: () => performance.now() };
     this.watchdogMs = opts.watchdogMs ?? 1000;
+    this.sink = opts.sink || null;
+    this._sinkErrors = 0;
 
     if (opts.source !== undefined && !SOURCES.includes(opts.source)) {
       throw new RangeError(`source must be one of ${SOURCES.join(', ')}`);
@@ -443,7 +448,8 @@ export class LoggerSession {
     const droppedBefore = this.samples.dropped;
     this.samples.push(rec);
     this._latest.set(entry.sid, rec);
-    if (this.samples.dropped > droppedBefore) this._reportOverflow();
+    if (this.samples.dropped > droppedBefore && !this.sink) this._reportOverflow();
+    this._toSink('sample', rec);
     return rec;
   }
 
@@ -469,7 +475,23 @@ export class LoggerSession {
       ...detail,
     };
     this.events.push(ev);
+    this._toSink('event', ev);
     return ev;
+  }
+
+  /** A sink failure must never break acquisition; the sink reports its own losses. */
+  _toSink(kind, rec) {
+    if (!this.sink) return;
+    try { this.sink[kind]?.(rec); } catch { this._sinkErrors++; }
+  }
+
+  /**
+   * Public annotation, e.g. 'host_hidden', 'storage_error' from the Phase 2
+   * controller. Recorded in the session's event stream with the usual timing.
+   */
+  logEvent(type, detail = {}) {
+    if (typeof type !== 'string' || !/^[a-z][a-z0-9_]*$/.test(type)) throw new TypeError('event type must be snake_case');
+    return this._event(type, detail);
   }
 
   /* ------------------------------------------------------------- queries */
@@ -496,11 +518,12 @@ export class LoggerSession {
 
   /** Everything recorded-then-lost or deliberately discarded. */
   dataLoss() {
-    const samplesDropped = this.samples.dropped;
-    const eventsDropped = this.events.dropped;
+    // with a sink the buffers are only a display window; the sink accounts for persistence
+    const samplesDropped = this.sink ? 0 : this.samples.dropped;
+    const eventsDropped = this.sink ? 0 : this.events.dropped;
     const { discardedDecodes, discardedJobs, overflowEvents, hookGaps } = this._loss;
     return {
-      complete: samplesDropped === 0 && eventsDropped === 0 && discardedDecodes === 0 && discardedJobs === 0 && hookGaps === 0,
+      complete: samplesDropped === 0 && eventsDropped === 0 && discardedDecodes === 0 && discardedJobs === 0 && hookGaps === 0 && this._sinkErrors === 0,
       samplesDropped,
       eventsDropped,
       oldestRetainedSampleSeq: this.samples.size ? this.samples.toArray()[0].seq : null,
@@ -508,6 +531,7 @@ export class LoggerSession {
       discardedJobs,
       hookGaps,
       overflowEvents,
+      sinkErrors: this._sinkErrors,
     };
   }
 
