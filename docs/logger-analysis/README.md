@@ -2,14 +2,16 @@
 
 This folder holds the analysis done **before** a data logger is built for ZoeWeb.
 It is documentation only. No application source file, ECU definition (`assets/`),
-diagnostic command, or Web Serial / transport code was changed, and no logger
-code was written.
+diagnostic command, or Web Serial / transport code was changed for the
+analysis. Phase 1 later added the headless logger core in `js/logger/` (see
+`PHASE1_IMPLEMENTATION.md`), still without touching those files.
 
 | File | What it contains |
 |---|---|
 | [`DIAGNOSTIC_PARAMETER_INVENTORY.md`](DIAGNOSTIC_PARAMETER_INVENTORY.md) | How many diagnostic parameters exist, grouped by car, ECU, UDS/KWP service and category. Includes the battery and charging shortlist and the parameters that must be checked on a real vehicle. |
 | [`POLLING_ARCHITECTURE_ANALYSIS.md`](POLLING_ARCHITECTURE_ANALYSIS.md) | How the poller, ELM327 driver and field decoder work today, and what limits them as a logging engine. |
 | [`LOGGER_ARCHITECTURE_PROPOSAL.md`](LOGGER_ARCHITECTURE_PROPOSAL.md) | The recommended logger architecture, implementation phases, risks and the next development task. |
+| [`PHASE1_IMPLEMENTATION.md`](PHASE1_IMPLEMENTATION.md) | Phase 1 (headless logger core in `js/logger/`): implementation, test results, limitations and Phase 2 recommendations. |
 | [`battery-charging-parameters.csv`](battery-charging-parameters.csv) | 5,719 read-only candidate fields for battery, charging and 12 V/DC-DC analysis, selected by ECU and keywords (all cars). |
 | [`inventory-summary.json`](inventory-summary.json) | The counts the inventory document quotes, as generated. |
 | [`generate-inventory.mjs`](generate-inventory.mjs) | Reproducible generator. It loads `assets/` with the app's own `js/core/fields.js` parser and has no dependencies. |
