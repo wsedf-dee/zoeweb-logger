@@ -25,7 +25,12 @@ export const STATUS = Object.freeze({
 
 export const LOCK_PREFIX = 'zoeweb-logger-rec:';
 
-const locks = () => (typeof navigator !== 'undefined' && navigator.locks) || null;
+/** Default lock manager: the browser's Web Locks API when present. Pass `locks: null` to disable. */
+export const defaultLocks = () => (typeof navigator !== 'undefined' && navigator.locks) || null;
+
+/** Heartbeat-only staleness (used only where Web Locks are unavailable). Chrome throttles hidden
+ *  tabs' timers to about once a minute, so this must be well above 60 s. */
+export const HEARTBEAT_STALE_MS = 10 * 60 * 1000;
 
 export class Recorder {
   /**
@@ -36,8 +41,9 @@ export class Recorder {
    * @param {number} [o.maxPending=200000]  queued-record cap while storage fails
    * @param {(err, info)=>void} [o.onError]
    * @param {()=>number} [o.now]
+   * @param {object|null} [o.locks]  LockManager (default navigator.locks); null = heartbeat only
    */
-  constructor({ backend, flushMs = 2000, maxBatch = 500, maxPending = 200000, onError = null, now = () => Date.now() } = {}) {
+  constructor({ backend, flushMs = 2000, maxBatch = 500, maxPending = 200000, onError = null, now = () => Date.now(), locks } = {}) {
     if (!backend) throw new TypeError('a storage backend is required');
     this.backend = backend;
     this.flushMs = flushMs;
@@ -45,6 +51,7 @@ export class Recorder {
     this.maxPending = maxPending;
     this.onError = onError;
     this.now = now;
+    this.locks = locks === undefined ? defaultLocks() : locks;
     this.session = null;
     this.meta = null;
     this._samples = [];
@@ -54,6 +61,7 @@ export class Recorder {
     this._retryAt = 0;
     this._backoff = 0;
     this._releaseLock = null;
+    this._released = false;
     this._overflowReported = false;
     this.lastError = null;
     this.finished = false;
@@ -77,6 +85,9 @@ export class Recorder {
     if (this.meta) throw new Error('recorder already started');
     this.session = session;
     const res = session.resolved;
+    // Hold the liveness lock BEFORE the 'recording' row exists, so recovery
+    // (this or another tab) can never see an active recording without its lock.
+    const lockMode = (await this._acquireLock(session.id)) ? 'weblock' : 'heartbeat';
     this.meta = {
       id: session.id,
       formatVersion: 1,
@@ -97,11 +108,17 @@ export class Recorder {
       incompleteReasons: [],
       storageErrors: [],
       manifest: null,
+      lockMode,
       ...extra,
     };
-    await this.backend.putSession(this.meta);
-    this._holdLock();
-    this._timer = setInterval(() => { this.flush().catch(() => {}); }, this.flushMs);
+    try {
+      await this.backend.putSession(this.meta);
+    } catch (e) {
+      this._release();
+      throw e;
+    }
+    // dispose() may have been called while begin() was waiting: start nothing then
+    if (!this._released) this._timer = setInterval(() => { this.flush().catch(() => {}); }, this.flushMs);
     return this.meta;
   }
 
@@ -231,11 +248,17 @@ export class Recorder {
       this.meta.manifest = m;
     }
     this._samples.length = 0; this._events.length = 0;
-    try {
-      await this.backend.putSession(this.meta);
-    } catch (err) {
-      this._writeFailed(err);
-      // the session row still says recording/paused → reported as interrupted on next start
+    let saved = false;
+    for (let i = 0; i <= retries && !saved; i++) {
+      if (i) await new Promise(r => setTimeout(r, Math.min(250 * i, 1000)));
+      try { await this.backend.putSession(this.meta); saved = true; } catch (err) { this._writeFailed(err); }
+    }
+    if (!saved) {
+      // Never report a state that is not on disk: storage still says recording/paused, so the
+      // next start marks it interrupted. The caller sees the same: not complete.
+      this.meta.finalWriteFailed = true;
+      this.meta.status = STATUS.INCOMPLETE;
+      this._addReason('final status could not be saved (storage error); the stored copy will be reported as INTERRUPTED');
     }
     this._release();
     return this.meta;
@@ -244,42 +267,74 @@ export class Recorder {
   /** Abandon without final write (tests / teardown). */
   dispose() { clearInterval(this._timer); this._timer = null; this._release(); }
 
-  _holdLock() {
-    const L = locks();
-    if (!L) return;
-    L.request(LOCK_PREFIX + this.meta.id, { mode: 'exclusive' }, () => new Promise(res => { this._releaseLock = res; })).catch(() => {});
+  /** Resolves true once the exclusive lock is granted, false if unavailable (then heartbeat mode). */
+  _acquireLock(id) {
+    const L = this.locks;
+    if (!L?.request) return Promise.resolve(false);
+    return new Promise(resolve => {
+      L.request(LOCK_PREFIX + id, { mode: 'exclusive', ifAvailable: true }, lock => {
+        if (!lock) { resolve(false); return undefined; }
+        if (this._released) { resolve(false); return undefined; } // disposed while waiting: release at once
+        resolve(true);
+        return new Promise(res => { this._releaseLock = res; });
+      }).catch(() => resolve(false));
+    });
   }
 
-  _release() { this._releaseLock?.(); this._releaseLock = null; }
+  _release() { this._released = true; this._releaseLock?.(); this._releaseLock = null; }
 }
 
 /**
- * Crash / reload detection. Any session still 'recording' or 'paused' that is
- * not held by a live Recorder (Web Lock in this or another tab; without Web
- * Locks, a heartbeat older than staleMs) is marked 'interrupted'. Its
- * committed records stay exportable.
+ * Crash / reload detection. A session still 'recording' or 'paused' is marked
+ * 'interrupted' only when it is provably not active:
+ *  - lockMode 'weblock' (and a LockManager is available): its lock can be
+ *    taken with ifAvailable. The lock is then HELD while the row is re-read
+ *    and rewritten, so the check and the write are atomic with respect to
+ *    the recorder (which takes the lock before it ever writes the row).
+ *  - otherwise (no Web Locks): its heartbeat is older than staleMs, re-checked
+ *    on a fresh read immediately before the write.
+ * Only status/endedAt/incompleteReasons are changed; records are never
+ * touched, and committed counts are only raised to what storage holds.
  */
-export async function recoverInterrupted(backend, { staleMs = 60000, now = Date.now(), activeIds = [] } = {}) {
+export async function recoverInterrupted(backend, {
+  staleMs = HEARTBEAT_STALE_MS, now = Date.now(), activeIds = [], locks = defaultLocks(),
+} = {}) {
   const sessions = await backend.listSessions();
-  let held = null;
-  const L = locks();
-  if (L?.query) {
-    try { held = new Set((await L.query()).held.map(l => l.name)); } catch { held = null; }
-  }
   const recovered = [];
-  for (const m of sessions) {
-    if (m.status !== STATUS.RECORDING && m.status !== STATUS.PAUSED) continue;
-    if (activeIds.includes(m.id)) continue;
-    const alive = held ? held.has(LOCK_PREFIX + m.id) : (now - (m.lastHeartbeat || 0)) < staleMs;
-    if (alive) continue;
-    const stored = await backend.countSamples(m.id).catch(() => null);
+  const isOpen = m => m && (m.status === STATUS.RECORDING || m.status === STATUS.PAUSED);
+
+  const mark = async id => {
+    const m = await backend.getSession(id);          // fresh read, never a stale copy
+    if (!isOpen(m)) return null;
+    const stored = await backend.countSamples(id).catch(() => null);
+    const storedEv = backend.countEvents ? await backend.countEvents(id).catch(() => null) : null;
     m.status = STATUS.INTERRUPTED;
     m.endedAt = m.lastHeartbeat || m.startedAt;
     m.incompleteReasons = [...(m.incompleteReasons || []),
       'recording interrupted (tab closed, reloaded, crashed or suspended before Stop); data after the last committed batch is missing'];
-    if (stored !== null) m.committed = { ...m.committed, samples: stored };
+    const c = m.committed || {};
+    m.committed = {
+      ...c,
+      samples: Math.max(c.samples || 0, stored ?? 0),
+      events: Math.max(c.events || 0, storedEv ?? 0),
+    };
     await backend.putSession(m);
-    recovered.push(m);
+    return m;
+  };
+
+  for (const m of sessions) {
+    if (!isOpen(m) || activeIds.includes(m.id)) continue;
+    let done = null;
+    if (m.lockMode === 'weblock' && locks?.request) {
+      done = await locks.request(LOCK_PREFIX + m.id, { mode: 'exclusive', ifAvailable: true },
+        lock => (lock ? mark(m.id) : null));                    // null lock = still recording somewhere
+    } else {
+      if (now - (m.lastHeartbeat || 0) < staleMs) continue;
+      const fresh = await backend.getSession(m.id);
+      if (!fresh || fresh.lastHeartbeat !== m.lastHeartbeat) continue; // heartbeat moved: alive
+      done = await mark(m.id);
+    }
+    if (done) recovered.push(done);
   }
   return recovered;
 }

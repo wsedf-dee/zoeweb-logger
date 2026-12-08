@@ -34,9 +34,13 @@ There are no ECU database, ELM327, transport, Poller or guard changes, and no ne
   - logged as a `storage_error` event (and `storage_recovered` once writes work again).
 - **Storage full for a long time.** When the queue reaches 200,000 records, newer records are refused. The loss is counted in `meta.lost.samples` and `meta.lost.events`, a `storage_overflow` event is logged, and the recording finishes as `incomplete`.
 - **Crash or reload detection.**
-  - Each active recording holds a Web Lock, `zoeweb-logger-rec:<id>`.
-  - At app start, `recoverInterrupted()` checks every recording still marked `recording` or `paused`. If no lock is held for it, the recording is marked `interrupted`; without Web Locks, a heartbeat older than 60 s triggers the same.
+  - Each active recording holds a Web Lock, `zoeweb-logger-rec:<id>`. The lock is **granted before** the `recording` row is first written, and its mode is stored as `meta.lockMode` (`weblock` or `heartbeat`).
+  - At app start, `recoverInterrupted()` checks every recording still marked `recording` or `paused`:
+    - `weblock` rows: recovery takes the recording's lock with `ifAvailable`. If the lock is still held, the recording is alive and is left alone. Otherwise recovery keeps holding the lock while it re-reads and rewrites the row, so the check and the write are atomic.
+    - `heartbeat` rows (no Web Locks): a heartbeat older than 10 minutes marks the row interrupted, re-checked on a fresh read just before the write. The limit is well above Chrome's roughly 1-minute throttling of hidden-tab timers.
+  - Recovery changes only `status`, `endedAt` and `incompleteReasons`. Sample and event rows are never touched, and committed counts are only ever raised to what storage holds.
   - The committed data stays exportable. Only records queued since the last commit (at most about 2 s) are lost.
+  - If the final status write at Stop fails after retries, the recording is reported `incomplete` (`finalWriteFailed`), never `complete`. The stored row still says `recording`, so the next start reports it `interrupted`.
 - **Status values.**
 
   | Status | Meaning |
@@ -86,7 +90,13 @@ There are no ECU database, ELM327, transport, Poller or guard changes, and no ne
   - The Phase 1 guard is unchanged: only `21xx` and `22xxxx` reads plus free frames are allowed; writes, resets and session changes are refused.
   - The Node lifecycle tests check that every diagnostic request actually sent to the (demo) ELM327 is a `21xx`/`22xxxx` read.
 - **Disconnect** (USB unplug or the Disconnect button): the session pauses with `transport_disconnected`, and nothing is recorded as fresh.
-- **Reconnect.** When the app reconnects with the **same** source kind, the controller resumes automatically. The new ELM327 instance is logged as `auto_resume` and `transport_reattached`, with the same Phase 1 re-validation. A different source kind (demo vs vehicle) is refused and the recording stays paused.
+- **Reconnect.**
+  - **Real vehicle (and simulated) recordings never resume automatically by default** (`autoResumeVehicle: false`). After the reconnect, the recording stays paused, a single `reconnect_awaiting_confirmation` event and a warning are logged, and the button reads "Resume (confirm)".
+    - Resuming needs a confirmation dialog ("only if the reconnected adapter is on the SAME car"), then `resume({ confirmReconnect: true })`. That resume is logged as `resume_confirmed`.
+    - `resume()` without that flag throws, so the safeguard is enforced in the controller and not only in the UI.
+    - A user Pause followed by Resume needs no confirmation.
+  - **Demo recordings** resume automatically (`autoResumeDemo: true`, logged as `auto_resume`). Either policy can be changed with a controller option.
+  - Every resume keeps the Phase 1 re-validation: the same source kind and an initialised link are required, and a new ELM327 instance is logged as `transport_reattached`.
 - **Database or car change** (Settings, or auto-detect): the session stops itself with `database_changed` or `poller_replaced`, and the recording is finalized as `incomplete`.
 - **Demo vs vehicle.** The source is locked per recording and appears:
   - in every row;
@@ -108,7 +118,7 @@ There are no ECU database, ELM327, transport, Poller or guard changes, and no ne
 | Suite | Tests | Result |
 |---|---:|---|
 | `npm test`: Phase 1 suites (guard, profiles, buffer/serialize, session, demo integration, hardening) | 52 | pass |
-| `npm test`: `test/phase2.test.mjs` | 9 | pass |
+| `npm test`: `test/phase2.test.mjs` | 14 | pass; also passes with a Web Locks implementation present (the lock manager is injected, so results do not depend on the runtime) |
 | `npm run test:browser`: `test/browser/logger.browser.mjs` (Chromium, real IndexedDB, local HTTP server) | 5 | pass |
 | `npm run build` (single-file `dist/zoeweb.html`) | — | pass; also checked manually under `file://` (battery profile at a 5 s cell interval, IndexedDB, no page errors) |
 
@@ -128,7 +138,8 @@ Phase 2 tests cover:
   - The recording survives screen navigation; the rates table and the demo banner appear.
   - Delete selected removes the recording.
 - **Connection loss.**
-  - In Node, a USB-style disconnect pauses the recording and the reconnect auto-resumes it.
+  - In Node, a disconnect pauses a demo recording and the reconnect auto-resumes it.
+  - In Node, with a `SerialTransport` subclass standing in for the vLinker (a test double driven by the demo simulator), the recording is classified as vehicle. The reconnect does **not** resume it, `resume()` without confirmation throws, and a confirmed resume works. Both policies can be switched in either direction.
   - In the browser, the Disconnect button gives "Paused (transport disconnected)" and Connect resumes it.
   - A database switch finalizes the recording as incomplete.
 - **Existing functionality.** The browser visits Dashboard, Driving, Battery, Charging, Fault codes, Backups, All data, Settings and Logger with the demo connection, with no page errors. The 404s that the database loader causes when probing optional per-ECU CSVs are pre-existing and filtered out.
@@ -143,9 +154,27 @@ To run the browser tests, use `npm run test:browser`. It needs Playwright and Ch
 - **Cause of a disconnect.**
   - A USB unplug is detected via the app's existing handling (`elm.initialized` or the Poller stopping).
   - If the transport fails silently without the app noticing, the session only sees job errors (which are logged).
-  - Auto-resume requires the user to reconnect; there is no automatic reconnect.
+  - There is no automatic reconnect. Real vehicle recordings also need a confirmed Resume after the reconnect.
+  - The confirmation dialog for real vehicles is not covered by the browser tests, because they cannot open a Web Serial port. The controller-level enforcement is covered in Node.
 - **Single tab.** One recording per tab. Two tabs recording from demo would work, but Web Serial allows only one tab per port.
 - **Quota handling** relies on the browser's `QuotaExceededError`. Eviction without persistent storage is possible, and is reported only as "persistent: no".
 - **Export memory.** Exports are built in memory as Blob chunks, read page-wise from IndexedDB. Very long recordings (millions of rows) produce large downloads, and no streaming to disk is used.
 - **Acquisition timing.** Rates are measured from host decode times. ECU acquisition time is still unavailable (see Phase 1 §2.3).
 - **Out of scope:** charts and advanced battery calculations (as requested), plus import and re-open into a viewer. "Reopen" means Details plus export.
+
+## 4. Hardening review (Phase 2)
+
+| # | Confirmed bug | Fix | Regression test |
+|---|---|---|---|
+| 1 | **Crash-recovery test depended on the runtime.** Where `navigator.locks` exists (browsers, some Node builds), recovery took the lock path, and the test's "fresh heartbeat means untouched" step failed. Reproduced with a spec-like LockManager. | The lock manager is passed in explicitly (`Recorder({locks})`, `recoverInterrupted({locks})`, taken from the controller `env`). There are separate deterministic tests for the heartbeat and Web Locks paths, plus a `FakeLocks` helper. | `crash recovery (heartbeat mode…)`, `crash recovery (Web Locks)…` |
+| 2 | **Lock granted after `begin()` returned.** The `recording` row existed without a held lock, so recovery in that window (for example from another tab) marked an **active** recording `interrupted` and overwrote its row. Reproduced. | `begin()` waits for the lock grant **before** writing the row. Recovery takes the lock with `ifAvailable` and holds it while it re-reads and writes. | `recorder lock timing…` |
+| 3 | **Lock leaked.** `dispose()` or `finish()` before the grant left the lock held until page unload, and a `begin()` whose first write failed never released it. Reproduced. | A release flag makes a late grant return at once. `begin()` releases the lock on write failure. | `recorder lock timing…` |
+| 4 | **Flush timer leaked.** A `dispose()` while `begin()` was pending left the flush interval running, which kept the Node process alive. Found while testing #3. | No timer is started once disposed. | `recorder lock timing…` (the suite would hang without the fix) |
+| 5 | **Final status write failure was reported as `complete`** while storage still said `recording`. Reproduced. | The write is retried. On failure the recording is reported `incomplete`, with `finalWriteFailed` and a reason. | `final status write failure…` |
+| 6 | **Real vehicle recordings resumed automatically** after a USB reconnect, as designed in the first Phase 2 version. This is now treated as a safety issue. | Off by default for vehicle and simulated sources; an explicit confirmation is enforced in the controller. Auto-resume stays on for Demo. | `vehicle source: reconnect does NOT auto-resume…`, `auto-resume policy…` |
+
+**Also verified, no change needed:**
+- An IndexedDB batch and its metadata commit in one transaction, so committed counts equal the stored rows (tested).
+- Recovery never alters sample or event rows (the tests deep-compare them before and after).
+- Write and quota errors are retried, logged as events and shown in the UI. An overflowing queue gives counted losses and `incomplete`. Incomplete and interrupted recordings are tagged in the file name and the JSONL manifest.
+- `recoverInterrupted` now also recounts events and never lowers a committed count.

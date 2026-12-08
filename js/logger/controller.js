@@ -15,9 +15,14 @@
  *  - screen wake lock while recording (where supported);
  *  - navigator.storage.persist() on request / first recording.
  *
- * USB disconnect: the session pauses itself ('transport_disconnected'). When
- * the app reconnects with the SAME source kind the controller resumes it
- * automatically (logged as 'auto_resume'); otherwise it stays paused.
+ * USB disconnect: the session pauses itself ('transport_disconnected'). After
+ * the app reconnects:
+ *  - vehicle (and simulated) recordings stay paused until the user confirms
+ *    Resume (resume({ confirmReconnect: true })), logged as 'resume_confirmed'.
+ *    Automatic resume for a real car is off by default (autoResumeVehicle);
+ *  - demo recordings resume automatically (autoResumeDemo, default on),
+ *    logged as 'auto_resume'.
+ * The session's own re-validation (same source kind, initialised link) applies either way.
  * Database or Poller replacement: the session stops itself; the controller
  * finalizes the recording as incomplete.
  */
@@ -35,7 +40,8 @@ export class LoggerController {
    * @param {number} [o.gapMs=5000]     timer delay beyond which a host gap is logged
    * @param {object} [o.recorder]       Recorder options (flushMs, maxBatch, maxPending)
    * @param {object} [o.sessionOptions] extra LoggerSession options (tests)
-   * @param {boolean} [o.autoResume=true]
+   * @param {boolean} [o.autoResumeDemo=true]     resume a DEMO recording automatically after reconnect
+   * @param {boolean} [o.autoResumeVehicle=false]  same for real vehicle data (off: needs user confirmation)
    * @param {object} [o.env]            { document, window, navigator } (tests)
    */
   constructor(o = {}) {
@@ -47,7 +53,9 @@ export class LoggerController {
     this.gapMs = o.gapMs ?? 5000;
     this.recorderOpts = o.recorder || {};
     this.sessionOptions = o.sessionOptions || {};
-    this.autoResume = o.autoResume ?? true;
+    this.autoResumeDemo = o.autoResumeDemo ?? true;
+    this.autoResumeVehicle = o.autoResumeVehicle ?? false;
+    this._reconnectNotified = false;
     const g = globalThis;
     this.env = { document: g.document, window: g.window, navigator: g.navigator, ...(o.env || {}) };
     this.session = null;
@@ -88,7 +96,9 @@ export class LoggerController {
     this.storageInfo.backend = this.backend.kind;
     this.storageInfo.persistent = !!this.backend.persistent;
     try {
-      this.recovered = await recoverInterrupted(this.backend, { activeIds: this.session ? [this.session.id] : [] });
+      this.recovered = await recoverInterrupted(this.backend, {
+        activeIds: this.session ? [this.session.id] : [], locks: this._locks(),
+      });
       for (const m of this.recovered) this._warn(`Recording from ${new Date(m.startedAt).toLocaleString()} was interrupted before Stop — kept and marked INTERRUPTED.`);
     } catch (e) {
       this._warn(`Could not check for interrupted recordings: ${e.message}`);
@@ -144,7 +154,7 @@ export class LoggerController {
     if (!app.poller || !app.db) throw new Error('no vehicle database loaded');
 
     const recorder = new Recorder({
-      backend: this.backend, ...this.recorderOpts,
+      backend: this.backend, locks: this._locks(), ...this.recorderOpts,
       onError: (err, info) => {
         this._warn(info.quota
           ? `Storage is full — ${info.pending} records waiting. Export and delete old recordings; retrying in ${Math.round(info.retryInMs / 1000)} s.`
@@ -184,9 +194,21 @@ export class LoggerController {
     this._afterStateChange();
   }
 
-  resume() {
+  /**
+   * Resume a paused recording. After a lost connection to a real vehicle the
+   * caller must pass { confirmReconnect: true } — the UI does so only after
+   * the user confirmed — otherwise this throws and the recording stays paused.
+   */
+  resume({ confirmReconnect = false } = {}) {
     this._requireActive();
-    this.session.resume();
+    const s = this.session;
+    const needs = this._needsReconnectConfirm();
+    if (needs && !confirmReconnect) {
+      throw new Error('The vehicle connection was lost. Confirm that the reconnected adapter is on the same car before resuming.');
+    }
+    const after = this._pauseReason();
+    s.resume();
+    if (needs) s.logEvent('resume_confirmed', { after });
     this._afterStateChange();
   }
 
@@ -202,6 +224,7 @@ export class LoggerController {
     const s = this.session;
     if (s.state === 'running') {
       if (this._active.since === null) this._active.since = Date.now();
+      this._reconnectNotified = false;
       for (const r of this._rates.values()) r.lastMono = null;
       this.recorder.setStatus(STATUS.RECORDING);
       this._acquireWakeLock();
@@ -243,14 +266,21 @@ export class LoggerController {
       this._warn(`The browser did not run the logger for ${Math.round((late + this.tickMs) / 1000)} s (tab in background, throttled or computer asleep) — no data was acquired in that gap.`);
     }
     if (s.state === 'stopped') { this._finalize(); return; }
-    if (s.state === 'paused' && this.autoResume && this._canAutoResume()) {
-      try {
-        s.logEvent('auto_resume', { after: this._pauseReason() });
-        s.resume();
-        this._warn('Connection restored — recording resumed automatically.');
-        this._afterStateChange();
-      } catch (e) {
-        /* stays paused; resume() logged why */
+    if (s.state === 'paused' && this._reconnectReady()) {
+      const auto = s.lockedSource === 'demo' ? this.autoResumeDemo : this.autoResumeVehicle;
+      if (auto) {
+        try {
+          s.logEvent('auto_resume', { after: this._pauseReason() });
+          s.resume();
+          this._warn('Connection restored — recording resumed automatically.');
+          this._afterStateChange();
+        } catch (e) {
+          /* stays paused; resume() logged why */
+        }
+      } else if (!this._reconnectNotified) {
+        this._reconnectNotified = true;
+        s.logEvent('reconnect_awaiting_confirmation', { after: this._pauseReason() });
+        this._warn('Connection restored — the recording stays PAUSED until you confirm Resume.');
       }
     }
     // keep the recorder status in sync when the session paused itself
@@ -265,9 +295,23 @@ export class LoggerController {
     return null;
   }
 
-  _canAutoResume() {
+  _locks() { return this.env.navigator?.locks ?? null; }
+
+  _pausedByTransport() {
+    const s = this.session;
+    if (!s || s.state !== 'paused') return false;
     const reason = this._pauseReason();
-    if (reason !== 'transport_disconnected' && reason !== 'transport_replaced') return false;
+    return reason === 'transport_disconnected' || reason === 'transport_replaced';
+  }
+
+  /** Paused because the link was lost, and source is not demo (or auto-resume for vehicles is on). */
+  _needsReconnectConfirm() {
+    return this._pausedByTransport() && this.session.lockedSource !== 'demo' && !this.autoResumeVehicle;
+  }
+
+  /** The link that paused the recording is back (the session re-validates the source on resume). */
+  _reconnectReady() {
+    if (!this._pausedByTransport()) return false;
     const app = this.app;
     return app.connected && app.poller === this.session.poller && app.poller.running && app.poller.elm?.initialized !== false;
   }
@@ -341,6 +385,8 @@ export class LoggerController {
       sessionLoss: loss,
       incompleteReasons: [...rec.meta.incompleteReasons],
       pauseReason: s.state === 'paused' ? this._pauseReason() : null,
+      reconnectReady: this._reconnectReady(),
+      resumeNeedsConfirm: this._needsReconnectConfirm(),
     };
   }
 

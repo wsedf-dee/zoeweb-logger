@@ -127,6 +127,13 @@ export class IdbBackend {
     } catch (e) { throw toStorageError(e, 'cannot count samples'); }
   }
 
+  async countEvents(sessionId) {
+    try {
+      const range = IDBKeyRange.bound([sessionId, 0], [sessionId, Infinity]);
+      return await req(this._tx(['events'], 'readonly').objectStore('events').count(range));
+    } catch (e) { throw toStorageError(e, 'cannot count events'); }
+  }
+
   async deleteSession(sessionId) {
     try {
       const tx = this._tx(['samples', 'events', 'sessions'], 'readwrite');
@@ -208,6 +215,7 @@ export class MemoryBackend {
   async readSamples(sessionId, { afterSeq = 0, limit = 2000 } = {}) { return this._read(this.samples, sessionId, afterSeq, limit); }
   async readEvents(sessionId, { afterSeq = 0, limit = 2000 } = {}) { return this._read(this.events, sessionId, afterSeq, limit); }
   async countSamples(sessionId) { return this.samples.get(sessionId)?.size ?? 0; }
+  async countEvents(sessionId) { return this.events.get(sessionId)?.size ?? 0; }
 
   async deleteSession(sessionId) {
     this._maybeFail('cannot delete session');

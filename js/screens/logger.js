@@ -72,7 +72,15 @@ export class LoggerScreen extends Screen {
       say('Recording started.');
     }) }, '⏺ Start');
     const pauseBtn = el('button', { class: 'btn', id: 'lg-pause', onclick: act(() => ctl.pause()) }, '❚❚ Pause');
-    const resumeBtn = el('button', { class: 'btn', id: 'lg-resume', onclick: act(() => ctl.resume()) }, '▶ Resume');
+    const resumeBtn = el('button', { class: 'btn', id: 'lg-resume', onclick: act(() => {
+      if (!ctl.status().resumeNeedsConfirm) return ctl.resume();
+      // real vehicle after a lost connection: never resume without an explicit yes
+      if (!confirm('The vehicle connection was lost during this recording.\n\nResume recording only if the reconnected adapter is on the SAME car. Resume now?')) {
+        say('Recording stays paused.');
+        return undefined;
+      }
+      return ctl.resume({ confirmReconnect: true });
+    }) }, '▶ Resume');
     const stopBtn = el('button', { class: 'btn danger', id: 'lg-stop', onclick: act(async () => {
       const meta = await ctl.stop();
       say(meta ? `Recording saved — ${meta.committed.samples} samples, ${meta.status}.` : 'Stopped.');
@@ -117,6 +125,10 @@ export class LoggerScreen extends Screen {
 
       S.state.textContent = active ? (running ? '● Recording' : `❚❚ Paused${st.pauseReason && st.pauseReason !== 'user' ? ` (${st.pauseReason.replace(/_/g, ' ')})` : ''}`) : 'Idle';
       S.state.style.color = running ? 'var(--good)' : paused ? 'var(--warn)' : '';
+      resumeBtn.textContent = st.resumeNeedsConfirm ? '▶ Resume (confirm)' : '▶ Resume';
+      resumeBtn.title = st.resumeNeedsConfirm
+        ? (st.reconnectReady ? 'Connection restored — confirm to continue recording' : 'Reconnect first, then confirm')
+        : '';
       S.conn.textContent = st.connected ? 'Connected' : 'Disconnected';
       S.conn.style.color = st.connected ? '' : 'var(--bad)';
       S.source.textContent = active ? (st.source || '?') : (st.transport || '—');

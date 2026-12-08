@@ -69,3 +69,29 @@ export class FakeElm {
 
 /** Build a hex payload: positive response id + 16-bit big-endian words. */
 export const hex16 = n => (n & 0xffff).toString(16).padStart(4, '0');
+
+/**
+ * Deterministic, spec-like Web Locks LockManager (exclusive mode only):
+ * grants asynchronously like browsers do, supports ifAvailable and query().
+ * Injected explicitly so tests never depend on whether the runtime has navigator.locks.
+ */
+export class FakeLocks {
+  constructor({ grantDelayMs = 0 } = {}) { this.held = new Set(); this.waiting = new Map(); this.grantDelayMs = grantDelayMs; }
+  request(name, opts, cb) {
+    if (typeof opts === 'function') { cb = opts; opts = {}; }
+    return new Promise((resolve, reject) => {
+      const run = () => {
+        this.held.add(name);
+        Promise.resolve().then(() => cb({ name, mode: 'exclusive' }))
+          .then(v => { this._free(name); resolve(v); }, e => { this._free(name); reject(e); });
+      };
+      setTimeout(() => {
+        if (!this.held.has(name)) run();
+        else if (opts.ifAvailable) Promise.resolve().then(() => cb(null)).then(resolve, reject);
+        else (this.waiting.get(name) || this.waiting.set(name, []).get(name)).push(run);
+      }, this.grantDelayMs);
+    });
+  }
+  _free(name) { this.held.delete(name); const q = this.waiting.get(name); if (q?.length) q.shift()(); }
+  async query() { return { held: [...this.held].map(name => ({ name, mode: 'exclusive' })), pending: [] }; }
+}

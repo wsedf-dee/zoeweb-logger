@@ -4,20 +4,36 @@
 // Real IndexedDB + UI are covered by test/browser/logger.browser.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadDb, waitFor, sleep } from './helpers.mjs';
+import { loadDb, waitFor, sleep, FakeLocks } from './helpers.mjs';
 import { Poller } from '../js/core/poller.js';
 import { Elm327 } from '../js/device/elm327.js';
 import { DemoTransport } from '../js/device/demo.js';
+import { SerialTransport } from '../js/device/transport.js';
 import { LoggerSession } from '../js/logger/session.js';
 import { MemoryBackend, StorageError } from '../js/logger/storage.js';
-import { Recorder, recoverInterrupted, STATUS } from '../js/logger/recorder.js';
+import { Recorder, recoverInterrupted, STATUS, LOCK_PREFIX } from '../js/logger/recorder.js';
 import { exportStored, exportJsonl } from '../js/logger/export.js';
 import { LoggerController } from '../js/logger/controller.js';
 import { SAMPLE_COLUMNS } from '../js/logger/serialize.js';
 
-async function demoApp() {
+/**
+ * Test-only stand-in for a USB adapter: IS-A SerialTransport (so the logger
+ * classifies it as a real vehicle link) but answers via the demo simulator.
+ * Only the wiring is real; the values are synthesized.
+ */
+class UsbLikeTransport extends SerialTransport {
+  constructor(db) { super(115200); this.sim = new DemoTransport(); this.sim.db = db; }
+  set onData(fn) { if (this.sim) this.sim.onData = fn; }
+  get onData() { return this.sim?.onData; }
+  get info() { return 'USB serial (test double)'; }
+  async connect() {}
+  async disconnect() {}
+  write(str) { return this.sim.write(str); }
+}
+
+async function demoApp({ usb = false } = {}) {
   const db = await loadDb('ZOE');
-  const transport = new DemoTransport();
+  const transport = usb ? new UsbLikeTransport(db) : new DemoTransport();
   transport.db = db;
   const sent = [];
   const write = transport.write.bind(transport);
@@ -129,32 +145,117 @@ test('storage permanently full: overflow is counted, recording ends INCOMPLETE a
   ctl.dispose();
 });
 
-test('crash recovery: unfinished recording is marked INTERRUPTED and its committed data stays exportable', { timeout: 30000 }, async () => {
+test('crash recovery (heartbeat mode, no Web Locks): stale → INTERRUPTED, committed data kept and exportable', { timeout: 30000 }, async () => {
   const { app, poller } = await demoApp();
   const backend = new MemoryBackend();
-  const ctl = ctlFor(app, backend);
+  const ctl = ctlFor(app, backend);                 // env.navigator null → no locks, deterministic
   const session = await ctl.start('charging', { intervals: { fast: 300, medium: 600 } });
+  assert.equal(ctl.recorder.meta.lockMode, 'heartbeat');
   await waitFor(() => (backend.samples.get(session.id)?.size ?? 0) >= 20, 15000);
   // simulate the tab dying: timers stop, nothing is finalized, queued records are gone
   session.stop('crash'); ctl.dispose(); await poller.stop();
-  const committed = (await backend.getSession(session.id)).committed.samples;
-  assert.equal((await backend.getSession(session.id)).status, STATUS.RECORDING);
+  const before = await backend.getSession(session.id);
+  const rowsBefore = await backend.readSamples(session.id, { limit: 1e6 });
+  assert.equal(before.status, STATUS.RECORDING);
+  assert.equal(rowsBefore.length, before.committed.samples);
 
-  // a recording in progress (heartbeat fresh) is not touched
-  assert.deepEqual(await recoverInterrupted(backend, { staleMs: 60000, now: Date.now() }), []);
-  // next app start: heartbeat stale → interrupted
-  const rec = await recoverInterrupted(backend, { staleMs: 60000, now: Date.now() + 120000 });
+  const opts = { locks: null, staleMs: 60000 };
+  // heartbeat fresh (could be a live, throttled tab) → untouched
+  assert.deepEqual(await recoverInterrupted(backend, { ...opts, now: before.lastHeartbeat + 59000 }), []);
+  assert.deepEqual(await backend.getSession(session.id), before);
+  // next app start, heartbeat stale → interrupted
+  const rec = await recoverInterrupted(backend, { ...opts, now: before.lastHeartbeat + 120000 });
   assert.equal(rec.length, 1);
   const m = await backend.getSession(session.id);
   assert.equal(m.status, STATUS.INTERRUPTED);
-  assert.equal(m.committed.samples, committed);
+  assert.equal(m.committed.samples, before.committed.samples);
+  assert.equal(m.committed.events, before.committed.events);
+  assert.deepEqual(await backend.readSamples(session.id, { limit: 1e6 }), rowsBefore, 'records never touched');
   assert.ok(m.incompleteReasons.some(r => /interrupted/.test(r)));
+  // idempotent
+  assert.deepEqual(await recoverInterrupted(backend, { ...opts, now: before.lastHeartbeat + 999999 }), []);
   const csv = await exportStored(backend, session.id, 'csv');
-  assert.equal(csv.rows, committed);
+  assert.equal(csv.rows, before.committed.samples);
   assert.match(csv.fileName, /-INCOMPLETE-/);
   const man = JSON.parse((await exportJsonl(backend, session.id)).chunks[0]);
   assert.equal(man.storage.status, 'interrupted');
   assert.ok(man.notices.some(n => /INCOMPLETE RECORDING \(status: interrupted\)/.test(n)));
+});
+
+test('crash recovery (Web Locks): a live recording is never modified, a dead one is; lock released on every path', { timeout: 30000 }, async () => {
+  const { app, poller } = await demoApp();
+  const backend = new MemoryBackend();
+  const locks = new FakeLocks({ grantDelayMs: 5 });
+  const ctl = ctlFor(app, backend, { env: { document: null, window: null, navigator: { locks } } });
+  const session = await ctl.start('driving', { intervals: { fast: 300 } });
+  assert.equal(ctl.recorder.meta.lockMode, 'weblock');
+  assert.deepEqual((await locks.query()).held.map(l => l.name), [LOCK_PREFIX + session.id], 'lock held as soon as start() resolves');
+  await waitFor(() => (backend.samples.get(session.id)?.size ?? 0) >= 20, 15000);
+
+  // recovery from "another tab", even with an ancient heartbeat: active → untouched
+  const live = await backend.getSession(session.id);
+  assert.deepEqual(await recoverInterrupted(backend, { locks, now: Date.now() + 3600e3, staleMs: 1 }), []);
+  assert.equal((await backend.getSession(session.id)).status, STATUS.RECORDING);
+  assert.ok((await backend.getSession(session.id)).committed.samples >= live.committed.samples);
+
+  // crash: lock released by the dying page, row still 'recording'
+  session.stop('crash'); ctl.dispose(); await poller.stop();
+  await waitFor(() => locks.held.size === 0, 2000);
+  const dead = await backend.getSession(session.id);
+  const rowsBefore = await backend.readSamples(session.id, { limit: 1e6 });
+  const rec = await recoverInterrupted(backend, { locks, now: dead.lastHeartbeat + 1 }); // heartbeat irrelevant with locks
+  assert.deepEqual(rec.map(m => m.id), [session.id]);
+  const m = await backend.getSession(session.id);
+  assert.equal(m.status, STATUS.INTERRUPTED);
+  assert.equal(m.committed.samples, dead.committed.samples);
+  assert.deepEqual(await backend.readSamples(session.id, { limit: 1e6 }), rowsBefore);
+  assert.equal(locks.held.size, 0, 'recovery releases its own lock');
+});
+
+test('recorder lock timing: recovery racing begin() never marks the new recording; dispose before grant leaks no lock', async () => {
+  const fake = id => ({ id, profileId: 'driving', appVersion: 't', db: { carKey: 'ZOE' },
+    resolved: { profile: { label: 'Driving' }, intervals: {}, entries: [] },
+    stopReason: 'user', stoppedAt: Date.now(), dataLoss: () => ({ complete: true }), manifest: () => ({}), logEvent() {} });
+  const backend = new MemoryBackend();
+  const locks = new FakeLocks({ grantDelayMs: 20 });
+  // recovery runs concurrently with begin() (another tab starting up)
+  const r = new Recorder({ backend, locks, flushMs: 1e6 });
+  const [, rec] = await Promise.all([r.begin(fake('race1')), (async () => { await sleep(25); return recoverInterrupted(backend, { locks, now: Date.now() + 1e9 }); })()]);
+  assert.deepEqual(rec, []);
+  assert.equal((await backend.getSession('race1')).status, STATUS.RECORDING);
+  await r.finish();
+  await waitFor(() => locks.held.size === 0, 1000); // release is asynchronous, as in browsers
+  assert.equal((await backend.getSession('race1')).status, STATUS.COMPLETE);
+  // disposed while the grant is still pending
+  const r2 = new Recorder({ backend, locks, flushMs: 1e6 });
+  const p = r2.begin(fake('early'));
+  r2.dispose();
+  await p;
+  await sleep(60);
+  assert.equal(locks.held.size, 0, 'no leaked lock');
+  // storage write failing at begin releases the lock too
+  backend.failNextWrites(1, 'QuotaExceededError');
+  const r3 = new Recorder({ backend, locks, flushMs: 1e6 });
+  await assert.rejects(r3.begin(fake('nostore')), StorageError);
+  await sleep(30);
+  assert.equal(locks.held.size, 0);
+});
+
+test('final status write failure is never reported as complete', async () => {
+  const backend = new MemoryBackend();
+  const r = new Recorder({ backend, locks: null, flushMs: 1e6 });
+  const s = { id: 'fw', profileId: 'driving', appVersion: 't', db: { carKey: 'ZOE' }, stopReason: 'user', stoppedAt: Date.now(),
+    resolved: { profile: { label: 'Driving' }, intervals: {}, entries: [] }, dataLoss: () => ({ complete: true }), manifest: () => ({}), logEvent() {} };
+  await r.begin(s);
+  const put = backend.putSession.bind(backend);
+  backend.putSession = async () => { throw new StorageError('disk full', 'QuotaExceededError'); };
+  const meta = await r.finish({ retries: 1 });
+  backend.putSession = put;
+  assert.equal(meta.status, STATUS.INCOMPLETE);
+  assert.equal(meta.finalWriteFailed, true);
+  assert.equal((await backend.getSession('fw')).status, STATUS.RECORDING, 'disk still says recording …');
+  const rec = await recoverInterrupted(backend, { locks: null, now: Date.now() + 1e9 });
+  assert.equal(rec[0].status, STATUS.INTERRUPTED, '… so the next start reports it interrupted');
 });
 
 test('start refuses when disconnected or when storage cannot be written; nothing is polled', { timeout: 30000 }, async () => {
@@ -214,6 +315,61 @@ test('controller lifecycle: pause/resume, USB disconnect → auto-resume on reco
   assert.ok(readOnly(sent));
   assert.equal(ctl.status().state, 'idle');
   ctl.dispose();
+});
+
+test('vehicle source: reconnect does NOT auto-resume; resume needs explicit confirmation', { timeout: 40000 }, async () => {
+  const { app, poller, sent } = await demoApp({ usb: true });
+  const backend = new MemoryBackend();
+  const ctl = ctlFor(app, backend);
+  const session = await ctl.start('driving', { intervals: { fast: 300 } });
+  assert.equal(session.lockedSource, 'vehicle');
+  await waitFor(() => session.samples.total > 10, 10000);
+  // user pause/resume needs no reconnect confirmation
+  ctl.pause(); assert.equal(ctl.status().resumeNeedsConfirm, false); ctl.resume();
+
+  await app.disconnect();
+  await waitFor(() => session.state === 'paused', 3000);
+  assert.equal(ctl.status().resumeNeedsConfirm, true);
+  assert.equal(ctl.status().reconnectReady, false);
+  await app.reconnect();
+  await waitFor(() => ctl.status().reconnectReady, 3000);
+  await sleep(400);                                   // many ticks: must stay paused
+  assert.equal(session.state, 'paused');
+  const n = session.samples.total;
+  assert.ok(ctl.warnings.some(w => /stays PAUSED until you confirm/.test(w.text)));
+  assert.equal(session.events.toArray().filter(e => e.type === 'reconnect_awaiting_confirmation').length, 1, 'notified once');
+  assert.throws(() => ctl.resume(), /Confirm/);
+  assert.equal(session.state, 'paused');
+  assert.equal(session.samples.total, n, 'nothing recorded while awaiting confirmation');
+
+  ctl.resume({ confirmReconnect: true });
+  assert.equal(session.state, 'running');
+  const types = session.events.toArray().map(e => e.type);
+  assert.ok(types.includes('resume_confirmed') && types.includes('transport_reattached'));
+  assert.ok(!types.includes('auto_resume'));
+  await waitFor(() => session.samples.total > n + 5, 10000);
+  const meta = await ctl.stop();
+  await poller.stop();
+  assert.equal(meta.source, 'vehicle');
+  assert.ok(readOnly(sent));
+  ctl.dispose();
+});
+
+test('auto-resume policy is configurable: demo can be switched off, vehicle can be opted in', { timeout: 40000 }, async () => {
+  for (const [usb, opts, expectAuto] of [[false, { autoResumeDemo: false }, false], [true, { autoResumeVehicle: true }, true]]) {
+    const { app, poller } = await demoApp({ usb });
+    const ctl = ctlFor(app, new MemoryBackend(), opts);
+    const session = await ctl.start('driving', { intervals: { fast: 300 } });
+    await waitFor(() => session.samples.total > 5, 10000);
+    await app.disconnect();
+    await waitFor(() => session.state === 'paused', 3000);
+    await app.reconnect();
+    await sleep(500);
+    assert.equal(session.state, expectAuto ? 'running' : 'paused', JSON.stringify(opts));
+    assert.equal(ctl.status().resumeNeedsConfirm, false, 'no confirmation for an opted-in or demo source');
+    if (!expectAuto) ctl.resume();
+    await ctl.stop(); await poller.stop(); ctl.dispose();
+  }
 });
 
 test('database change while recording stops the session; recording is finalized INCOMPLETE', { timeout: 30000 }, async () => {
