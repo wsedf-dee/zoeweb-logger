@@ -80,7 +80,10 @@ test('records timestamped fresh samples with ECU, SID, value, unit, source and q
   assert.equal(soc.job, 'f:42e');
   // acquisition timing is preserved: wall time comes from the decode, mono time increases
   const field = session.db.registry.getBySid(V);
-  assert.ok(rows.filter(r => r.sid === V).at(-1).t <= field.lastUpdated);
+  // Field sets lastUpdated, then calls listeners; the logger stamps the response in that
+  // listener, so the two host-clock reads can straddle a millisecond tick (flaky as `<=`).
+  const skew = rows.filter(r => r.sid === V).at(-1).t - field.lastUpdated;
+  assert.ok(Math.abs(skew) <= 5, `decode stamp within 5 ms of the field update, got ${skew} ms`);
   for (let k = 1; k < rows.length; k++) assert.ok(rows[k].tMono >= rows[k - 1].tMono);
   // repeated samples of one SID have distinct acquisition times
   const ts = rows.filter(r => r.sid === V).map(r => r.t);

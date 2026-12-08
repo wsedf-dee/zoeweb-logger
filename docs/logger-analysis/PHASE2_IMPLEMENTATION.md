@@ -178,3 +178,27 @@ To run the browser tests, use `npm run test:browser`. It needs Playwright and Ch
 - Recovery never alters sample or event rows (the tests deep-compare them before and after).
 - Write and quota errors are retried, logged as events and shown in the UI. An overflowing queue gives counted losses and `incomplete`. Incomplete and interrupted recordings are tagged in the file name and the JSONL manifest.
 - `recoverInterrupted` now also recounts events and never lowers a committed count.
+
+## 5. Standalone build (`dist/zoeweb.html`)
+
+`npm run build` (existing esbuild script, unchanged) produces one self-contained HTML file:
+- the app and logger JS are inlined;
+- the CSS is inlined;
+- the favicon is a `data:` URI;
+- all 169 CanZE database files for ZOE, ZOE_Ph2, Twizy and Twingo_3_Ph2 are embedded (gzip + base64) and read from memory, without `fetch()`.
+
+`npm run test:standalone` builds the file and runs `test/browser/standalone.browser.mjs`. That test:
+- opens the file via `file://` in Chromium with an on-disk profile (real IndexedDB, real Web Locks), the browser set offline, and every non-`file:` request aborted and logged;
+- connects the demo, records with each profile (Start, Pause, Resume, Stop) and downloads CSV and JSONL;
+- surfaces a storage failure (a real IndexedDB write is rejected), reloads mid-recording (the recording becomes interrupted) and fully restarts the browser on the same profile (all recordings and counts survive, and the CSV is byte-identical after the restart);
+- checks that Web Serial is still offered.
+
+Results:
+- **Network requests:** 0.
+- **Other `file://` loads:** 0.
+- **External references left in the HTML:**
+  - the CanZE credit link in the footer (only followed if clicked);
+  - `<link rel="manifest" href="manifest.webmanifest">`, which has no effect from `file://` and was not requested in the test;
+  - the service-worker registration, which is skipped on `file://`.
+
+Not verified here: the vLinker FS and the car (no hardware attached); and Windows Chrome/Edge. The `file://` tests ran on Linux Chromium; Windows-specific behaviour, such as profile storage location and USB power management, is untested.
