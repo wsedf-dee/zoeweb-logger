@@ -64,7 +64,7 @@ test('charging profile on demo: read-only traffic, no overlap, every row labelle
   assert.match(m.notices[0], /^DEMO DATA/);
   assert.match(session.fileName('jsonl'), /-DEMO-/);
   const csvRows = session.toCSV().trim().split('\r\n').slice(1);
-  assert.ok(csvRows.every(l => l.split(',')[4] === 'demo'));
+  assert.ok(csvRows.every(l => l.split(',')[5] === 'demo'));
   // the BCB session-required warning is recorded, and no session was opened
   assert.ok(session.events.toArray().some(e => e.type === 'guard_warning' && /BCB-OBC/.test(e.message)));
   assert.ok(!payloads.some(p => p.startsWith('10') || p.startsWith('3e')));

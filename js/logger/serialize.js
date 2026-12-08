@@ -8,12 +8,18 @@
  * in its `type` key).
  */
 
+/*
+ * Time columns: host_time_* is the browser clock when the record was made and
+ * time_basis says which moment that was ('decode' or 'job_end'). There is no
+ * ECU-side acquisition time column because that time is not observable; see
+ * the manifest's `timing` section.
+ */
 export const SAMPLE_COLUMNS = Object.freeze([
-  'seq', 't_iso', 't_ms', 't_mono_ms', 'source', 'profile', 'ecu', 'sid', 'name',
+  'seq', 'host_time_iso', 'host_time_ms', 'host_mono_ms', 'time_basis', 'source', 'profile', 'ecu', 'sid', 'name',
   'value', 'raw', 'unit', 'quality', 'fresh', 'job', 'error',
 ]);
 
-export const EVENT_COLUMNS = Object.freeze(['seq', 't_iso', 't_ms', 't_mono_ms', 'source', 'type', 'detail']);
+export const EVENT_COLUMNS = Object.freeze(['seq', 'host_time_iso', 'host_time_ms', 'host_mono_ms', 'source', 'type', 'detail']);
 
 /** RFC 4180 field escaping; also neutralises spreadsheet formula injection. */
 export function csvField(v) {
@@ -28,9 +34,10 @@ export function csvField(v) {
 export function sampleRow(s) {
   return {
     seq: s.seq,
-    t_iso: new Date(s.t).toISOString(),
-    t_ms: s.t,
-    t_mono_ms: round3(s.tMono),
+    host_time_iso: new Date(s.t).toISOString(),
+    host_time_ms: s.t,
+    host_mono_ms: round3(s.tMono),
+    time_basis: s.timeBasis,
     source: s.source,
     profile: s.profile,
     ecu: s.ecu,
@@ -49,7 +56,7 @@ export function sampleRow(s) {
 export function eventRow(ev) {
   const { seq, t, tMono, source, type, ...detail } = ev;
   return {
-    seq, t_iso: new Date(t).toISOString(), t_ms: t, t_mono_ms: round3(tMono),
+    seq, host_time_iso: new Date(t).toISOString(), host_time_ms: t, host_mono_ms: round3(tMono),
     source, type, detail: Object.keys(detail).length ? detail : null,
   };
 }
@@ -85,9 +92,9 @@ export function toJsonl(manifest, samples, events) {
   return out.join('\n') + '\n';
 }
 
-/** e.g. zoeweb-charging-DEMO-20261208T101500Z.csv */
-export function suggestFileName({ profile, sources = [], startedAt }, ext) {
+/** e.g. zoeweb-charging-DEMO-20261208T101500Z.csv; -INCOMPLETE when data was lost. */
+export function suggestFileName({ profile, sources = [], startedAt, incomplete = false }, ext) {
   const stamp = new Date(startedAt || Date.now()).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const tag = sources.includes('demo') ? '-DEMO' : sources.includes('simulated') ? '-SIMULATED' : '';
-  return `zoeweb-${profile || 'log'}${tag}-${stamp}.${ext}`;
+  return `zoeweb-${profile || 'log'}${tag}${incomplete ? '-INCOMPLETE' : ''}-${stamp}.${ext}`;
 }

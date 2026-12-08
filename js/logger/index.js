@@ -6,4 +6,4 @@ export { ReadOnlyGuard, GuardError, GUARD_CODES, ALLOWED_SERVICES, FORBIDDEN_SER
 export { PROFILES, TIERS, DEFAULT_INTERVALS, INTERVAL_LIMITS, CELL_VOLTAGE_SIDS, MODULE_TEMPERATURE_SIDS, BALANCING_SIDS, resolveProfile, resolveIntervals } from './profiles.js';
 export { RingBuffer } from './buffer.js';
 export { samplesToCsv, eventsToCsv, toJsonl, suggestFileName, csvField, SAMPLE_COLUMNS, EVENT_COLUMNS } from './serialize.js';
-export { LoggerSession, detectSource, SOURCES, QUALITIES } from './session.js';
+export { LoggerSession, detectSource, SOURCES, QUALITIES, TIME_BASES } from './session.js';

@@ -7,12 +7,20 @@
  *     never a duplicate), and
  *   - the Poller's single loop keeps every ECU request strictly sequential.
  *
- * Acquisition timing is taken from the moment the Poller decodes a response
- * (Field.lastUpdated, plus a monotonic timestamp). A sample is only marked
- * fresh when its field was decoded by the job that just ran. A job that
- * failed, or that returned too little data for a field, produces an explicit
- * `error` / `not_decoded` record with value null; an old value is never
- * repeated as if it were new.
+ * Timing: the only time the browser can observe is when the Poller DECODED a
+ * response (host clock, `timeBasis: 'decode'`), or when a job ended without
+ * data for a field (`timeBasis: 'job_end'`). The ECU's own acquisition time
+ * and the request start are not observable in Phase 1 and are never invented.
+ *
+ * A sample is only marked fresh when its field was decoded by the job that
+ * just ran. A failed job, or one that returned too little data for a field,
+ * produces an explicit `error` / `not_decoded` record with value null; an old
+ * value is never repeated as if it were new.
+ *
+ * One session = one data source and one transport. If the Poller's ELM/
+ * transport is replaced or disconnects, the session pauses and drops (and
+ * counts) anything decoded through the new link until resume() re-validates
+ * it. If the app replaces its Poller or vehicle database, the session stops.
  */
 import { ReadOnlyGuard } from './guard.js';
 import { resolveProfile } from './profiles.js';
@@ -23,6 +31,7 @@ import { SerialTransport, BleTransport, WsTransport } from '../device/transport.
 
 export const SOURCES = Object.freeze(['vehicle', 'demo', 'simulated']);
 export const QUALITIES = Object.freeze(['ok', 'unavailable', 'not_decoded', 'error']);
+export const TIME_BASES = Object.freeze(['decode', 'job_end']);
 
 const DEMO_NOTICE = 'DEMO DATA: values were synthesized by ZoeWeb demo mode (js/device/demo.js). They are not vehicle measurements.';
 const SIMULATED_NOTICE = 'SIMULATED DATA: produced by a test double, not by a vehicle.';
@@ -44,12 +53,14 @@ export class LoggerSession {
    * @param {object} opts
    * @param {import('../core/poller.js').Poller} opts.poller  the app's Poller
    * @param {object} [opts.db]          VehicleDb (default: poller.db)
+   * @param {object} [opts.app]         object exposing the app's current `poller` and `db`
+   *                                    (e.g. the App); if either is replaced the session stops
    * @param {string|object} opts.profile  profile id ('driving'|'charging'|'battery') or object
    * @param {object} [opts.intervals]   per-tier overrides in ms, e.g. { cells: 10000 }
-   * @param {string} [opts.source]      required only when the transport is not recognised
-   *                                    ('demo' or 'simulated'; never 'vehicle')
+   * @param {string} [opts.source]      only for unrecognised transports, and then only 'simulated'
    * @param {number} [opts.maxSamples=100000]
    * @param {number} [opts.maxEvents=10000]
+   * @param {number} [opts.watchdogMs=1000]  link/database check period; 0 disables the timer
    * @param {string} [opts.appVersion]
    * @param {{now:()=>number, mono:()=>number}} [opts.clock]
    */
@@ -59,6 +70,7 @@ export class LoggerSession {
     this.poller = poller;
     this.db = opts.db || poller.db;
     if (!this.db?.registry) throw new TypeError('a loaded VehicleDb is required');
+    this.app = opts.app || null;
     this.id = `zl${Date.now().toString(36)}${(++sessionCounter).toString(36)}`;
     this.owner = `zoelog-${this.id}`;
     this.guard = new ReadOnlyGuard(this.db);
@@ -66,21 +78,24 @@ export class LoggerSession {
     this.profileId = this.resolved.profile.id;
     this.appVersion = opts.appVersion || null;
     this.clock = opts.clock || { now: () => Date.now(), mono: () => performance.now() };
+    this.watchdogMs = opts.watchdogMs ?? 1000;
 
     if (opts.source !== undefined && !SOURCES.includes(opts.source)) {
       throw new RangeError(`source must be one of ${SOURCES.join(', ')}`);
     }
     this.declaredSource = opts.source ?? null;
+    this.lockedSource = null;          // the one source this session records
+    this._lockedElm = undefined;       // the ELM instance the session is bound to
 
     this.samples = new RingBuffer(opts.maxSamples ?? 100000);
     this.events = new RingBuffer(opts.maxEvents ?? 10000);
     this.state = 'idle';
     this.startedAt = null;
     this.stoppedAt = null;
+    this.stopReason = null;
     this._mono0 = null;
     this._seq = 0;
     this._evSeq = 0;
-    this._sources = new Set();
     this._byJob = new Map();          // jobKey → resolved entries
     for (const en of this.resolved.entries) {
       if (!this._byJob.has(en.jobKey)) this._byJob.set(en.jobKey, []);
@@ -88,12 +103,14 @@ export class LoggerSession {
     }
     this._listeners = [];             // [{field, fn}]
     this._decodedThisJob = new Set(); // sids decoded since the last job completion
-    this._jobStamp = null;            // acquisition time shared by one response's fields
+    this._jobStamp = null;            // host decode time shared by one response's fields
+    this._activityJob = null;         // job whose onActivity is in progress (see _installHooks)
     this._latest = new Map();         // sid → last record (any quality)
     this._counts = { ok: 0, unavailable: 0, not_decoded: 0, error: 0, jobs: 0, jobErrors: 0 };
+    this._loss = { discardedDecodes: 0, discardedJobs: 0, overflowEvents: 0, nextOverflowReport: 1, hookGaps: 0 };
     this._hooks = null;
-    this._elmSeen = undefined;
-    this._currentSourceValue = null;
+    this._watchTimer = null;
+    this._pollerSeenRunning = false;
   }
 
   /* ------------------------------------------------------------ lifecycle */
@@ -104,18 +121,26 @@ export class LoggerSession {
     if (other && other !== this && (other.state === 'running' || other.state === 'paused')) {
       throw new Error('another LoggerSession is already active on this Poller');
     }
-    this._currentSource(true); // validates source before anything is subscribed
+    this._checkAppContext(true);
+    this.lockedSource = this._validateSource(this.poller.elm); // throws before anything is touched
+    this._lockedElm = this.poller.elm;
     ACTIVE.set(this.poller, this);
     this._mono0 = this.clock.mono();
     this.startedAt = this.clock.now();
-    this._installHooks();
-    this.state = 'running';
-    this._event('start', {
-      profile: this.profileId, car: this.db.carKey, intervals: this.resolved.intervals,
-      sids: this.resolved.entries.length, jobs: this.resolved.jobs.size,
-    });
-    for (const w of this.resolved.warnings) this._event('guard_warning', { message: w });
-    this._subscribe();
+    try {
+      this._installHooks();
+      this.state = 'running';
+      this._event('start', {
+        profile: this.profileId, car: this.db.carKey, intervals: this.resolved.intervals,
+        sids: this.resolved.entries.length, jobs: this.resolved.jobs.size,
+      });
+      for (const w of this.resolved.warnings) this._event('guard_warning', { message: w });
+      this._subscribe();
+      this._startWatchdog();
+    } catch (e) {
+      if (this.state !== 'stopped') this.stop('start_failed');
+      throw e;
+    }
     return this;
   }
 
@@ -123,13 +148,35 @@ export class LoggerSession {
     if (this.state !== 'running') throw new Error(`cannot pause a session in state "${this.state}"`);
     this._unsubscribe();
     this.state = 'paused';
-    this._decodedThisJob.clear(); this._jobStamp = null;
+    this._clearJobState();
     this._event('pause', { reason });
     return this;
   }
 
+  /**
+   * Resume after pause. Re-validates the link: the transport must produce the
+   * same source as at start; a replaced ELM instance is accepted (and logged)
+   * only then. Throws and stays paused otherwise.
+   */
   resume() {
     if (this.state !== 'paused') throw new Error(`cannot resume a session in state "${this.state}"`);
+    if (!this._checkAppContext()) throw new Error(`session stopped: ${this.stopReason}`);
+    const elm = this.poller.elm;
+    const src = this._validateSource(elm);
+    if (src !== this.lockedSource) {
+      this._event('resume_refused', { reason: 'source_mismatch', locked: this.lockedSource, current: src });
+      throw new Error(`cannot resume: transport now produces "${src}" data, this session records "${this.lockedSource}" only`);
+    }
+    if (elm?.initialized === false) {
+      this._event('resume_refused', { reason: 'transport_not_initialized' });
+      throw new Error('cannot resume: the ELM327 link is not initialised (reconnect first)');
+    }
+    if (elm !== this._lockedElm) {
+      this._event('transport_reattached', { source: src });
+      this._lockedElm = elm;
+    }
+    this._pollerSeenRunning = !!this.poller.running;
+    if (!this._hooksIntact()) this._reinstallHooks();
     this.state = 'running';
     this._event('resume', {});
     this._subscribe();
@@ -138,14 +185,103 @@ export class LoggerSession {
 
   stop(reason = 'user') {
     if (this.state === 'stopped') return this;
-    if (this.state === 'idle') { this.state = 'stopped'; return this; }
+    if (this.state === 'idle') { this.state = 'stopped'; this.stopReason = reason; return this; }
+    this._stopWatchdog();
     this._unsubscribe();
     this._removeHooks();
+    this._clearJobState();
     this.state = 'stopped';
+    this.stopReason = reason;
     this.stoppedAt = this.clock.now();
-    this._event('stop', { reason, counts: { ...this._counts }, dropped: this.samples.dropped });
+    this._event('stop', { reason, counts: { ...this._counts }, dataLoss: this.dataLoss() });
     if (ACTIVE.get(this.poller) === this) ACTIVE.delete(this.poller);
     return this;
+  }
+
+  /* ------------------------------------------------- link / context checks */
+
+  /** Source the given ELM produces, validated against the declaration. Throws if inadmissible. */
+  _validateSource(elm) {
+    const detected = detectSource(elm);
+    if (detected) {
+      if (this.declaredSource && this.declaredSource !== detected) {
+        throw new Error(`declared source "${this.declaredSource}" contradicts the connected transport ("${detected}")`);
+      }
+      return detected;
+    }
+    // Unrecognised transport (e.g. a test double). It is neither the demo car nor
+    // a real dongle, so it may only be recorded as "simulated".
+    if (this.declaredSource === 'simulated') return 'simulated';
+    if (!this.declaredSource) throw new Error('unrecognised transport: declare source "simulated" explicitly');
+    throw new Error(`source "${this.declaredSource}" requires its real transport ` +
+      `(${this.declaredSource === 'demo' ? 'DemoTransport' : 'Serial, BLE or WebSocket bridge'}); ` +
+      'an unrecognised transport can only be "simulated"');
+  }
+
+  /** false (and stops the session) if the app replaced its Poller or database. */
+  _checkAppContext(throwOnStart = false) {
+    let reason = null;
+    if (this.poller.db && this.poller.db !== this.db) reason = 'database_changed';
+    else if (this.app && this.app.db && this.app.db !== this.db) reason = 'database_changed';
+    else if (this.app && this.app.poller !== this.poller) reason = 'poller_replaced';
+    if (!reason) return true;
+    if (throwOnStart) throw new Error(`cannot start: ${reason.replace('_', ' ')}`);
+    if (this.state === 'running' || this.state === 'paused') {
+      this._event(reason, { car: this.app?.db?.carKey ?? this.poller.db?.carKey ?? null });
+      this.stop(reason);
+    }
+    return false;
+  }
+
+  /**
+   * Checks that the data about to be recorded comes from the link the session
+   * is bound to. On a change it pauses the session and returns false.
+   */
+  _checkLink() {
+    if (!this._checkAppContext()) return false;
+    const elm = this.poller.elm;
+    if (elm !== this._lockedElm) {
+      const to = detectSource(elm) ?? 'unknown';
+      if (this.state === 'running') {
+        this._event('transport_replaced', { from: this.lockedSource, to });
+        this.pause('transport_replaced');
+      }
+      return false;
+    }
+    if (this.poller.running) this._pollerSeenRunning = true;
+    const disconnected = elm?.initialized === false || (this._pollerSeenRunning && !this.poller.running);
+    if (disconnected) {
+      if (this.state === 'running') {
+        this._event('transport_disconnected', { initialized: elm?.initialized ?? null, pollerRunning: !!this.poller.running });
+        this.pause('transport_disconnected');
+      }
+      return false;
+    }
+    return true;
+  }
+
+  _startWatchdog() {
+    if (!(this.watchdogMs > 0)) return;
+    this._watchTimer = setInterval(() => this.checkHealth(), this.watchdogMs);
+    this._watchTimer.unref?.();
+  }
+
+  _stopWatchdog() {
+    if (this._watchTimer) clearInterval(this._watchTimer);
+    this._watchTimer = null;
+  }
+
+  /**
+   * Periodic (watchdog) or manual check: app context, link state and Poller
+   * hooks. Returns the session state afterwards.
+   */
+  checkHealth() {
+    if (this.state === 'running') {
+      if (this._checkLink() && !this._hooksIntact()) this._reinstallHooks();
+    } else if (this.state === 'paused') {
+      this._checkAppContext();
+    }
+    return this.state;
   }
 
   /* --------------------------------------------------------- poller glue */
@@ -172,9 +308,15 @@ export class LoggerSession {
   }
 
   _unsubscribe() {
-    this.poller.clearOwner(this.owner);
+    try { this.poller.clearOwner(this.owner); } catch (e) { console.error('logger clearOwner', e); }
     for (const { field, fn } of this._listeners) field.listeners.delete(fn);
     this._listeners.length = 0;
+  }
+
+  _clearJobState() {
+    this._decodedThisJob.clear();
+    this._jobStamp = null;
+    this._activityJob = null;
   }
 
   _installHooks() {
@@ -182,10 +324,20 @@ export class LoggerSession {
     const prevError = this.poller.onError;
     const onActivity = job => {
       try { this._onJobDone(job, null); } catch (e) { console.error('logger', e); }
-      return prevActivity?.(job);
+      // The Poller treats an exception thrown by onActivity as a job failure and
+      // calls onError next. Mark the job so that error is not logged as a data error.
+      this._activityJob = job;
+      const r = prevActivity?.(job);
+      this._activityJob = null;
+      return r;
     };
     const onError = (job, err) => {
-      try { this._onJobDone(job, err); } catch (e) { console.error('logger', e); }
+      if (this._activityJob && this._activityJob === job) {
+        this._activityJob = null;
+        if (this.state === 'running') this._event('callback_error', { job: job.key, error: err?.message || String(err) });
+      } else {
+        try { this._onJobDone(job, err); } catch (e) { console.error('logger', e); }
+      }
       return prevError?.(job, err);
     };
     this.poller.onActivity = onActivity;
@@ -193,10 +345,24 @@ export class LoggerSession {
     this._hooks = { prevActivity, prevError, onActivity, onError };
   }
 
+  _hooksIntact() {
+    return !!this._hooks && this.poller.onActivity === this._hooks.onActivity && this.poller.onError === this._hooks.onError;
+  }
+
+  /** Someone overwrote the Poller callbacks: wrap the current ones again and say so. */
+  _reinstallHooks() {
+    this._loss.hookGaps++;
+    this._event('hooks_reinstalled', {
+      note: 'Poller callbacks were replaced by other code; job errors/not_decoded between the replacement and this event were not recorded',
+    });
+    this._installHooks();
+  }
+
   _removeHooks() {
     const h = this._hooks;
     if (!h) return;
-    // only unwind if nobody wrapped the handlers after us
+    // only unwind if nobody wrapped the handlers after us; otherwise our wrapper
+    // stays in their chain but is inert (state !== running) and just forwards
     if (this.poller.onActivity === h.onActivity) this.poller.onActivity = h.prevActivity;
     if (this.poller.onError === h.onError) this.poller.onError = h.prevError;
     this._hooks = null;
@@ -204,16 +370,17 @@ export class LoggerSession {
 
   _onDecode(entry, field) {
     if (this.state !== 'running') return;
+    if (!this._checkLink()) { this._loss.discardedDecodes++; return; }
     // All fields of one response are decoded synchronously in a row, before the
-    // job completes; stamp them all with the time of the first decode so one
-    // response = one acquisition time (Field.lastUpdated can tick between fields).
-    if (!this._jobStamp) this._jobStamp = { t: field.lastUpdated || this.clock.now(), mono: this.clock.mono() };
+    // job completes; they share the host time of the first decode.
+    if (!this._jobStamp) this._jobStamp = { t: this.clock.now(), mono: this.clock.mono() };
     this._decodedThisJob.add(entry.sid);
     const v = field.value;
     const isNum = typeof v === 'number';
     this._record(entry, {
       t: this._jobStamp.t,
       mono: this._jobStamp.mono,
+      timeBasis: 'decode',
       value: isNum && Number.isNaN(v) ? null : v,
       raw: Number.isFinite(field.rawValue) ? field.rawValue : null,
       quality: isNum && Number.isNaN(v) ? 'unavailable' : 'ok',
@@ -222,67 +389,44 @@ export class LoggerSession {
   }
 
   _onJobDone(job, err) {
-    if (this.state !== 'running') { this._decodedThisJob.clear(); this._jobStamp = null; return; }
+    if (this.state !== 'running') { this._clearJobState(); return; }
     const entries = this._byJob.get(job?.key);
-    if (!entries) { this._decodedThisJob.clear(); this._jobStamp = null; return; }
+    if (!entries) { this._clearJobState(); return; }
+    if (!this._checkLink()) { this._loss.discardedJobs++; this._clearJobState(); return; }
     this._counts.jobs++;
+    const t = this.clock.now();
+    const mono = this.clock.mono();
     if (err) {
       this._counts.jobErrors++;
       const msg = err?.message || String(err);
       this._event('job_error', { job: job.key, error: msg, nrc: err?.nrc ?? null, consecutive: job.errors ?? null });
       for (const en of entries) {
-        this._record(en, { t: this.clock.now(), value: null, raw: null, quality: 'error', fresh: false, error: msg });
+        if (this._decodedThisJob.has(en.sid)) continue; // decoded before the failure: keep as is
+        this._record(en, { t, mono, timeBasis: 'job_end', value: null, raw: null, quality: 'error', fresh: false, error: msg });
       }
     } else {
       for (const en of entries) {
         if (this._decodedThisJob.has(en.sid)) continue;
         this._record(en, {
-          t: this.clock.now(), value: null, raw: null, quality: 'not_decoded', fresh: false,
+          t, mono, timeBasis: 'job_end', value: null, raw: null, quality: 'not_decoded', fresh: false,
           error: 'response did not contain this field',
         });
       }
     }
-    this._decodedThisJob.clear(); this._jobStamp = null;
+    this._decodedThisJob.clear();
+    this._jobStamp = null;
   }
 
   /* ------------------------------------------------------------- records */
 
-  _currentSource(validate = false) {
-    const elm = this.poller.elm;
-    if (elm !== this._elmSeen || validate) {
-      const detected = detectSource(elm);
-      if (validate) {
-        if (detected && this.declaredSource && detected !== this.declaredSource) {
-          throw new Error(`declared source "${this.declaredSource}" contradicts the connected transport ("${detected}")`);
-        }
-        if (!detected && !this.declaredSource) {
-          throw new Error('unrecognised transport: pass source "demo" or "simulated" explicitly');
-        }
-        if (!detected && this.declaredSource === 'vehicle') {
-          throw new Error('source "vehicle" requires a real ELM327 transport (Serial, BLE or WebSocket bridge)');
-        }
-      }
-      const next = detected || this.declaredSource;
-      if (this._elmSeen !== undefined && next !== this._currentSourceValue) {
-        this._event('source_changed', { from: this._currentSourceValue, to: next }, next);
-      } else if (this._elmSeen !== undefined && elm !== this._elmSeen) {
-        this._event('transport_changed', { source: next }, next);
-      }
-      this._elmSeen = elm;
-      this._currentSourceValue = next;
-    }
-    return this._currentSourceValue;
-  }
-
   _record(entry, data) {
-    const source = this._currentSource();
-    this._sources.add(source);
     const f = entry.field;
     const rec = {
       seq: ++this._seq,
-      t: data.t,
-      tMono: (data.mono ?? this.clock.mono()) - this._mono0,
-      source,
+      t: data.t,                 // host wall-clock ms, see timeBasis
+      tMono: data.mono - this._mono0,
+      timeBasis: data.timeBasis, // 'decode' | 'job_end' — never an ECU acquisition time
+      source: this.lockedSource,
       profile: this.profileId,
       ecu: entry.ecuName,
       sid: entry.sid,
@@ -296,17 +440,31 @@ export class LoggerSession {
       error: data.error ?? null,
     };
     this._counts[data.quality]++;
+    const droppedBefore = this.samples.dropped;
     this.samples.push(rec);
     this._latest.set(entry.sid, rec);
+    if (this.samples.dropped > droppedBefore) this._reportOverflow();
     return rec;
   }
 
-  _event(type, detail = {}, source = this._currentSourceValue) {
+  /** Overflow is reported on the first drop, then each time another `capacity` records were dropped. */
+  _reportOverflow() {
+    const dropped = this.samples.dropped;
+    if (dropped < this._loss.nextOverflowReport) return;
+    this._loss.overflowEvents++;
+    this._loss.nextOverflowReport = dropped + this.samples.capacity;
+    this._event('buffer_overflow', {
+      buffer: 'samples', capacity: this.samples.capacity, dropped,
+      oldestRetainedSeq: this.samples.toArray()[0]?.seq ?? null,
+    });
+  }
+
+  _event(type, detail = {}) {
     const ev = {
       seq: ++this._evSeq,
       t: this.clock.now(),
       tMono: this._mono0 === null ? 0 : this.clock.mono() - this._mono0,
-      source: source ?? this.declaredSource ?? null,
+      source: this.lockedSource,
       type,
       ...detail,
     };
@@ -319,7 +477,7 @@ export class LoggerSession {
   /**
    * Latest state of one SID. `fresh` is true only if the newest record is a
    * successful decode (ok/unavailable) and it is not older than the SID's
-   * stale limit (2 × interval, at least interval + 5 s).
+   * stale limit (2 × interval, at least interval + 5 s), measured on the host clock.
    */
   latest(sid, now = this.clock.now()) {
     const en = this.resolved.entries.find(x => x.sid === String(sid).toLowerCase());
@@ -328,7 +486,7 @@ export class LoggerSession {
     const staleAfterMs = Math.max(2 * en.intervalMs, en.intervalMs + 5000);
     const ageMs = now - rec.t;
     const decoded = rec.quality === 'ok' || rec.quality === 'unavailable';
-    return { ...rec, ageMs, staleAfterMs, fresh: decoded && ageMs <= staleAfterMs };
+    return { ...rec, ageMs, staleAfterMs, fresh: this.state === 'running' && decoded && ageMs <= staleAfterMs };
   }
 
   snapshot(now = this.clock.now()) {
@@ -336,25 +494,48 @@ export class LoggerSession {
       { sid: en.sid, name: en.label, unit: en.field.unit, value: null, quality: null, fresh: false, ageMs: null });
   }
 
+  /** Everything recorded-then-lost or deliberately discarded. */
+  dataLoss() {
+    const samplesDropped = this.samples.dropped;
+    const eventsDropped = this.events.dropped;
+    const { discardedDecodes, discardedJobs, overflowEvents, hookGaps } = this._loss;
+    return {
+      complete: samplesDropped === 0 && eventsDropped === 0 && discardedDecodes === 0 && discardedJobs === 0 && hookGaps === 0,
+      samplesDropped,
+      eventsDropped,
+      oldestRetainedSampleSeq: this.samples.size ? this.samples.toArray()[0].seq : null,
+      discardedDecodes,
+      discardedJobs,
+      hookGaps,
+      overflowEvents,
+    };
+  }
+
   stats() {
     return {
       state: this.state, ...this._counts,
       samples: this.samples.size, samplesTotal: this.samples.total, samplesDropped: this.samples.dropped,
       events: this.events.size, eventsDropped: this.events.dropped,
-      sources: [...this._sources],
+      sources: this.sources,
     };
   }
 
-  get sources() { return [...this._sources]; }
+  get sources() { return this.lockedSource ? [this.lockedSource] : []; }
 
   manifest() {
-    const sources = [...this._sources];
+    const sources = this.sources;
     const notices = [];
     if (sources.includes('demo')) notices.push(DEMO_NOTICE);
     if (sources.includes('simulated')) notices.push(SIMULATED_NOTICE);
+    const loss = this.dataLoss();
+    if (!loss.complete) {
+      notices.push(`INCOMPLETE LOG: ${loss.samplesDropped} samples and ${loss.eventsDropped} events dropped by the in-memory buffer; ` +
+        `${loss.discardedDecodes + loss.discardedJobs} acquisitions discarded after a transport change/disconnect; ` +
+        `${loss.hookGaps} callback gap(s).`);
+    }
     return {
       format: 'zoeweb-log',
-      formatVersion: 1,
+      formatVersion: 2,
       sessionId: this.id,
       appVersion: this.appVersion,
       profile: { id: this.profileId, label: this.resolved.profile.label },
@@ -362,11 +543,22 @@ export class LoggerSession {
       startedAt: this.startedAt ? new Date(this.startedAt).toISOString() : null,
       stoppedAt: this.stoppedAt ? new Date(this.stoppedAt).toISOString() : null,
       state: this.state,
+      stopReason: this.stopReason,
       sources,
       containsVehicleData: sources.includes('vehicle'),
       notices,
-      timing: 't = wall-clock time when the Poller decoded the response (request start is not observable in Phase 1); ' +
-        't_mono_ms = monotonic ms since session start. fresh=true only for values decoded by the job that just ran.',
+      timing: {
+        host_time: 'Browser wall clock (ms since epoch) when the record was made. Not synchronised with the vehicle.',
+        host_mono_ms: 'Monotonic ms since session start on the same host; use it for intervals.',
+        time_basis: {
+          decode: 'Host time when the Poller decoded the response; shared by all fields of that response. It is AFTER the ECU sampled the value, by the request round trip plus queueing (not measured).',
+          job_end: 'Host time when a job failed or ended without data for this field (value is null).',
+        },
+        ecu_acquisition_time: 'Not available. ECUs do not timestamp these responses and the request start is not observable in Phase 1.',
+        free_frames: 'A free-frame value was broadcast by the ECU at some point between the capture request and its decode; the exact broadcast time is not observable.',
+        fresh: 'true only for values decoded by the job that just ran.',
+      },
+      dataLoss: loss,
       intervals: this.resolved.intervals,
       parameters: this.resolved.entries.map(en => ({
         sid: en.sid, label: en.label, name: en.field.name, tier: en.tier, intervalMs: en.intervalMs,
@@ -382,5 +574,7 @@ export class LoggerSession {
   toCSV() { return samplesToCsv(this.samples.toArray()); }
   eventsToCSV() { return eventsToCsv(this.events.toArray()); }
   toJSONL() { return toJsonl(this.manifest(), this.samples.toArray(), this.events.toArray()); }
-  fileName(ext) { return suggestFileName({ profile: this.profileId, sources: this.sources, startedAt: this.startedAt }, ext); }
+  fileName(ext) {
+    return suggestFileName({ profile: this.profileId, sources: this.sources, startedAt: this.startedAt, incomplete: !this.dataLoss().complete }, ext);
+  }
 }

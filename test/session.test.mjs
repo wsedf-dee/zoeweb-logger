@@ -193,27 +193,30 @@ test('freshness of latest() expires after the stale limit', async () => {
   session.start();
   poller.start();
   await waitFor(() => session.latest(V));
-  await poller.stop();
-  session.stop();
   const l = session.latest(V);
   assert.equal(l.fresh, true);
   assert.equal(l.staleAfterMs, 5250); // max(2 × 250, 250 + 5000)
   assert.equal(session.latest(V, l.t + 5251).fresh, false);
   assert.equal(session.snapshot().length, 3);
+  await poller.stop();
+  session.stop();
+  assert.equal(session.latest(V).fresh, false); // nothing is fresh once the session stopped
 });
 
-test('source must be honest: unknown transports need demo/simulated, never vehicle', async () => {
+test('source must be honest: unknown transports may only be "simulated"', async () => {
   const db = await loadDb('ZOE');
   const poller = new Poller(db, new FakeElm(healthy));
   assert.throws(() => new LoggerSession({ poller, profile: PROFILE }).start(), /unrecognised transport/);
-  assert.throws(() => new LoggerSession({ poller, profile: PROFILE, source: 'vehicle' }).start(), /requires a real ELM327/);
+  assert.throws(() => new LoggerSession({ poller, profile: PROFILE, source: 'vehicle' }).start(), /requires its real transport/);
+  assert.throws(() => new LoggerSession({ poller, profile: PROFILE, source: 'demo' }).start(), /requires its real transport/);
   assert.throws(() => new LoggerSession({ poller, profile: PROFILE, source: 'bogus' }), RangeError);
   assert.equal(detectSource({ transport: new DemoTransport() }), 'demo');
   assert.equal(detectSource({ transport: new SerialTransport() }), 'vehicle');
+  assert.equal(detectSource({ transport: {} }), null);
   const demoPoller = new Poller(db, { transport: new DemoTransport() });
   assert.throws(() => new LoggerSession({ poller: demoPoller, profile: PROFILE, source: 'vehicle' }).start(), /contradicts/);
-  const s = new LoggerSession({ poller: demoPoller, profile: PROFILE }).start();
-  assert.equal(s._currentSource(), 'demo');
+  const s = new LoggerSession({ poller: demoPoller, profile: PROFILE, watchdogMs: 0 }).start();
+  assert.equal(s.lockedSource, 'demo');
   s.stop();
 });
 
