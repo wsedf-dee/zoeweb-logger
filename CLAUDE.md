@@ -1,0 +1,73 @@
+# ZoeWeb Logger Android - Claude Code rules (Phase A)
+
+## Scope and source
+- Repository: `wsedf-dee/zoeweb-logger` (fork of `pjpetrov/zoeweb`, GPL-3.0). Target: Xiaomi 14T Pro / HyperOS 3, Vgate vLinker FS USB via USB-C OTG, Renault Zoe Q90 ZE40 (2017).
+- Preserve the existing Windows Chrome/Edge Web Serial app, standalone HTML build, Phase 1 read-only guard and Phase 2 Data Logger. Do not rewrite or fork the JS diagnostic engine.
+- Android code lives in `android/`; shared web source stays in place. The later B/C/D requirements are in `docs/ANDROID_PHASES_BCD.md` and are **out of scope now**. Do not implement speculative scaffolding for them.
+
+## Branch and baseline
+- Baseline: commit `8f62772` (head of `claude/logger-phase2-ui-storage`, PR #2, which contains Phase 1 / PR #1). Never base Android work on `main`: at the time of writing `main` (`eb8bc28`) contains neither Phase 1 nor Phase 2.
+- Working branch: the branch the session is allowed to push to (for example `claude/<session-name>` in a cloud session), or `feature/android-phase-a` when working locally with push rights. Either is acceptable; the requirement is that it starts from, or merges, `8f62772` and contains only Phase A changes on top.
+- At the start of work, write a short baseline note (in the PR description or `android/BASELINE.md`): `main` commit, PR #1/#2 heads and state (open/merged), and the commit Phase A started from.
+- Do not merge, rebase, close, approve or push to PR #1/#2 or `main`. Review and merging stay with the owner. Do not deploy or publish automatically.
+
+## Android support
+- `minSdk 26` (Android 8.0). Prioritize performance and testing on Android 10 / API 29 and newer; Android 8-9 must pass core compatibility tests. Below Android 8 is unsupported.
+- Select current supported `compileSdk`/`targetSdk` independently of `minSdk`; use API-level guards and correct permission rules. Pin dependencies (including `usb-serial-for-android`) and check their minimum SDKs.
+- `targetSdk 35+` enforces edge-to-edge: apply system bar / display cutout insets to the WebView container so no UI is hidden behind status or navigation bars.
+- Maintain `android/COMPATIBILITY.md`: API 26, 28, 29, 30, 31/32, 33, 34, 35, 36 as available; mark each check PASS/FAIL/SKIP/NOT TESTED, distinguishing emulator from physical device. Priority gates: Xiaomi physical device, API 29 emulator, API 26 emulator. Do not claim unsupported devices tested.
+
+## Phase A: implement only
+1. Create a Kotlin Android Studio/Gradle project under `android/` producing an installable debug APK; keep the web/standalone build working. Copy web assets into the APK with a Gradle task from the existing source tree; do not commit a duplicated copy of the web source.
+2. Bundle ZoeWeb UI, JS, CSS and ECU databases offline. Use `WebViewAssetLoader` with the **fixed origin `https://appassets.androidplatform.net`**; no permissive `file://` access (also needed for ES modules and `isSecureContext`). Enable JavaScript/DOM storage only as needed.
+   - The origin is permanent: IndexedDB data is bound to it, and the Phase C migration depends on it. Changing it requires an explicit migration plan.
+   - Do not register `sw.js` inside the Android WebView (assets are already local; a service worker cache can serve stale code after an app update). Achieve this without changing behavior of the browser/standalone app.
+   - Navigation: only the local origin loads inside the WebView. Every other `http(s)` link (e.g. CanZE/GitHub credits) opens in the external browser via an explicit intent; all other schemes are blocked.
+3. Verify Demo mode, Data Logger controls, real IndexedDB persistence across Activity/app restart, session history and CSV/JSONL export via Android Storage Access Framework (`ACTION_CREATE_DOCUMENT`). No broad storage permission.
+4. Implement Android USB Host enumeration, attach/detach and permission grant/deny, with version-safe `PendingIntent` (explicit intent with `setPackage`; `FLAG_MUTABLE` where the system must add extras, API 31+), receivers registered not-exported (API 33+ `RECEIVER_NOT_EXPORTED`) and correct `android:exported`. Declare USB Host feature as optional so Demo works without OTG. Do not put guessed VID/PID values in `device_filter.xml`.
+5. Show actual VID/PID, USB interfaces/endpoints, permission state, candidate `usb-serial-for-android` driver/ports (probe only, never open) and errors in a native USB Diagnostics view. Do not guess vLinker chipset or device identifiers. Offer opt-in redacted diagnostic export; redaction removes at least the USB serial number and any other device-unique identifier.
+6. **Do not open serial ports, transmit AT/ELM327/ECU commands, implement a JS/native transport bridge, foreground service, battery cutoff or Google Drive integration in Phase A.** The export-only channel below is the single permitted exception and is not a transport.
+
+### Permitted export-only JS-to-Kotlin channel
+- Purpose: save CSV/JSONL produced by the Data Logger via SAF `ACTION_CREATE_DOCUMENT`. Nothing else.
+- Origin-restricted: use `WebViewCompat.addWebMessageListener` with allowed origin rule `https://appassets.androidplatform.net` only (no `addJavascriptInterface`, which cannot be origin-restricted). If the WebView lacks this feature, export reports a clear error; never fall back to an unrestricted interface.
+- Validated payload: allowed MIME types `text/csv` and JSONL (`application/x-ndjson`/`application/jsonl`) only; sanitized suggested file name; maximum payload size enforced; text only.
+- The channel carries no USB, serial, ELM327 or ECU commands and exposes no other native API. The user chooses the destination in the system document picker; the app writes only to the returned content URI.
+
+## Permanent safety and quality rules
+- Android logger must remain read-only. Preserve the existing read-only request guard; never add ECU writes, resets, session changes, fault clearing, security access or actuator control. Do not alter existing ECU definitions, ELM327 or web transport without a demonstrated need and tests.
+- **Two-layer read-only protection on Android:**
+  1. UI layer: in the Android build, hide or disable every write/intervention view and action: DTC clear, Service (session/reset/routines/IO control), Pro (session control, routines, DTC-setting control), Expert/DDT4All writes, and Backups restore. A view may be re-enabled later only as an explicitly reviewed, read-only variant. The web/standalone app keeps its current behavior.
+  2. Transport layer (from Phase B): the native transport enforces a hard read-only filter that JS cannot bypass or configure: it forwards only requests the guard allows (passive monitoring, service `21 xx` / `22 xxxx` reads) and rejects writes, clears, resets, session/communication changes, security access, IO control, routines, up/download, tester present and DTC-setting control. The rule set lives in native code with its own tests and matches `js/logger/guard.js`.
+- Never fabricate data, compatibility, device IDs or test outcomes. Label demo/simulated data; preserve timestamps, source, freshness and quality. Never silently lose recorded samples.
+- Do not commit signing keys, tokens, VIN, battery serials, personal logs, Nextcloud/Tailscale configuration or secrets.
+- Preserve GPL-3.0: ship `LICENSE` and the source link in the APK (e.g. an About/licenses view) and keep existing notices. Do not bundle DDT/DDT4All databases; they remain user-supplied.
+- Use small reviewable changes; run existing Node tests (`npm test`, `npm run test:browser`, `npm run test:standalone`), Android unit tests and the debug APK build. Distinguish mocks from physical USB validation.
+- Do not change the laptop app's behavior. No production signing, automatic merges or unrelated features.
+
+## Test environments and evidence
+- Cloud/CI containers are expected to run: Node tests, standalone build, Android unit tests, lint and the debug APK build. Emulator and physical-device cases (T01-T15) are expected to stay **NOT TESTED** there; this is the natural hardware gate, not an omission or failure.
+- The owner runs T01-T15 on the Xiaomi 14T Pro and on emulators (API 29, API 26 at least) and records results with evidence (device, Android/HyperOS version, WebView version, date, screenshots/logs) in `android/COMPATIBILITY.md`.
+- Phase A test cases:
+  - T01 Install debug APK (clean install) and launch
+  - T02 Update install over a previous debug build keeps data
+  - T03 Offline launch (airplane mode): UI, ECU databases, Demo load from bundled assets
+  - T04 Demo mode: live values shown and labeled as demo
+  - T05 Data Logger start/stop/pause in Demo
+  - T06 IndexedDB session history survives Activity recreation (rotation)
+  - T07 IndexedDB session history survives app force-stop and restart
+  - T08 CSV export via SAF picker; file opens in another app
+  - T09 JSONL export via SAF picker; file opens in another app
+  - T10 External links open in the external browser; WebView stays on the local origin
+  - T11 Write/intervention views are hidden or disabled in the Android build
+  - T12 USB Diagnostics with nothing attached / no USB host support
+  - T13 vLinker FS attach: VID/PID, interfaces/endpoints and driver candidate shown; detach updates the view
+  - T14 USB permission grant and deny paths
+  - T15 Redacted diagnostic export contains no USB serial number; zero serial/ECU bytes sent (confirm no port was opened)
+
+## Phase A completion gate
+- APK builds and installs; offline bundled ZoeWeb and Demo mode work.
+- Real IndexedDB session history survives app restart; CSV/JSONL can be saved and opened via Android document picker. These are **required**, not optional. Until T01-T15 have been run by the owner, Phase A is reported as "build-complete, device validation pending", with reproducible test steps.
+- USB discovery/permission/driver-match UI works in testable form; physical vLinker support is explicitly UNVERIFIED until tested on the Xiaomi. Zero serial/ECU commands sent.
+- Web standalone build and existing tests still pass; `android/COMPATIBILITY.md` records evidence and untested cases honestly.
+- Final concise report: changed files, actual APK artifact/path, test pass/fail/skip, limitations, physical-device test steps and PR link. Do not auto-merge.
