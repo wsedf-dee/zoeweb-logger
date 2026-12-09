@@ -202,3 +202,28 @@ Results:
   - the service-worker registration, which is skipped on `file://`.
 
 Not verified here: the vLinker FS and the car (no hardware attached); and Windows Chrome/Edge. The `file://` tests ran on Linux Chromium; Windows-specific behaviour, such as profile storage location and USB power management, is untested.
+
+## 6. Field review of the first vehicle logs (ZE40 2017, vLinker FS, Windows Chrome)
+
+Five JSONL exports were checked: two driving, one charging and two battery logs (2026-12-09).
+- **What was confirmed:**
+  - format, ordering, counts, timing and source labelling;
+  - read-only job keys;
+  - all 96 cells decode correctly: their sum matches the LBC sum field within 0.8 V, and the EVC pack voltage and the LBC min/max agree.
+- **Confirmed problems, now fixed:**
+
+| # | Field evidence | Fix |
+|---|---|---|
+| 1 | **Unplugged USB not detected.** The user pulled the plug at 18:42:56. All later requests failed (one "empty/invalid answer", then 48× `UnknownError: An unknown system error has occurred.`). The recording stayed "running" for 17 s and wrote error rows; Stop then reported it `complete`. | (a) `main.js` listens to the Web Serial `disconnect` event for the open port and calls `app.disconnect()`, so the session pauses with `transport_disconnected`. (b) Independently, the session classifies DOMException link errors (`NetworkError`, `UnknownError`, `InvalidStateError`, `NotFoundError`, `NotReadableError`; never an `ElmError` such as NO DATA) as `transport_failure`: it logs an event and pauses at once. Resume is refused until a new link exists (reconnect), then needs the vehicle confirmation. |
+| 2 | **A recording with a lost link was reported `complete`.** | The recorder counts link-loss pauses and `host_gap` events (`meta.gaps`). Any such gap makes the recording `incomplete`, with times and reasons, `-INCOMPLETE` in the file name and `storage.gaps` in the manifest. |
+| 3 | **Exports did not identify the build** (`appVersion` was a static constant). | The build writes `window.__ZOEWEB_BUILD__` (`git describe --always --dirty` plus date), and the manifest carries `build`. Unbundled runs report `version: "dev"`. |
+| 4 | **BCB mains phase voltages (793 `22502C/D/E`) were constant 0 V.** The raw value was 32000 (the offset) in all 84 reads, during 3-phase charging at about 12 A per phase. | Removed from the charging profile, which is now 34 SIDs / 24 jobs. |
+| 5 | **The manifest timing text referred to "Phase 1".** | Reworded. |
+
+- **Not changed:**
+  - The battery serial number is still exported (it is identifying data; strip it before sharing).
+  - The BCB answered without a diagnostic session; the `guard_warning` is kept, as it is harmless.
+- **Tests:**
+  - Node: an unplug test double whose writes reject with `UnknownError` (the field case); it fails on the old `session.js`. Also NO DATA keeps a recording running, host gaps make it incomplete, and the profile change is covered.
+  - Browser: a fake Web Serial port driven through the real `SerialTransport` and `Elm327`, both **with** the Chrome `disconnect` event and with write failures only. Each test covers pause, reconnect, dismissing and then accepting the confirmation, and an `INCOMPLETE` export.
+  - Real hardware re-test: pending (repeat the unplug on the laptop).

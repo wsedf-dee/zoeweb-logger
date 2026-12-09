@@ -26,7 +26,7 @@
  * Database or Poller replacement: the session stops itself; the controller
  * finalizes the recording as incomplete.
  */
-import { LoggerSession } from './session.js';
+import { LoggerSession, LINK_PAUSE_REASONS } from './session.js';
 import { Recorder, recoverInterrupted, STATUS } from './recorder.js';
 import { IdbBackend, MemoryBackend } from './storage.js';
 
@@ -49,6 +49,7 @@ export class LoggerController {
     this.app = o.app;
     this.backend = o.backend || null;
     this.appVersion = o.appVersion || null;
+    this.build = o.build || null;
     this.tickMs = o.tickMs ?? 1000;
     this.gapMs = o.gapMs ?? 5000;
     this.recorderOpts = o.recorder || {};
@@ -164,7 +165,7 @@ export class LoggerController {
     this._rates = new Map();
     const sink = this._rateSink(recorder.sink);
     const session = new LoggerSession({
-      poller: app.poller, db: app.db, app, profile, intervals, appVersion: this.appVersion, sink, ...this.sessionOptions,
+      poller: app.poller, db: app.db, app, profile, intervals, appVersion: this.appVersion, build: this.build, sink, ...this.sessionOptions,
     });
     // persistent record first: if storage cannot be written, do not log at all
     await recorder.begin(session);
@@ -175,7 +176,7 @@ export class LoggerController {
       await this.backend.deleteSession(session.id).catch(() => {});
       throw e;
     }
-    recorder.update({ source: session.lockedSource, transport: app.transport?.info || null });
+    recorder.update({ source: session.lockedSource, transport: app.transport?.info || null, build: this.build });
     await recorder.flush({ force: true });
     this.session = session;
     this.recorder = recorder;
@@ -230,6 +231,11 @@ export class LoggerController {
       this._acquireWakeLock();
     } else if (s.state === 'paused') {
       if (this._active.since !== null) { this._active.ms += Date.now() - this._active.since; this._active.since = null; }
+      if (this._pausedByTransport() && this._linkWarnedFor !== s.events.total) {
+        this._linkWarnedFor = s.events.total;
+        this._warn(`Vehicle connection lost (${this._pauseReason().replace(/_/g, ' ')}) — recording PAUSED, no data is being acquired. ` +
+          'Reconnect the adapter, then confirm Resume. The recording will be marked incomplete.');
+      }
       this.recorder.setStatus(STATUS.PAUSED);
     }
     this._emit();
@@ -301,7 +307,7 @@ export class LoggerController {
     const s = this.session;
     if (!s || s.state !== 'paused') return false;
     const reason = this._pauseReason();
-    return reason === 'transport_disconnected' || reason === 'transport_replaced';
+    return LINK_PAUSE_REASONS.includes(reason);
   }
 
   /** Paused because the link was lost, and source is not demo (or auto-resume for vehicles is on). */
@@ -313,7 +319,7 @@ export class LoggerController {
   _reconnectReady() {
     if (!this._pausedByTransport()) return false;
     const app = this.app;
-    return app.connected && app.poller === this.session.poller && app.poller.running && app.poller.elm?.initialized !== false;
+    return app.connected && app.poller === this.session.poller && app.poller.running && this.session.linkReady();
   }
 
   _rateSink(inner) {

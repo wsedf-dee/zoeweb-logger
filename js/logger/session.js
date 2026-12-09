@@ -45,6 +45,19 @@ export function detectSource(elm) {
   return null;
 }
 
+/**
+ * Errors thrown by the link itself, not by the dongle or an ECU. Web Serial
+ * rejects writer.write() with a DOMException when the USB device is gone
+ * (Windows: "UnknownError: An unknown system error has occurred.", elsewhere
+ * often "NetworkError: The device has been lost."). ElmError (NO DATA, NRC,
+ * timeouts…) has name 'Error' and never matches.
+ */
+export const TRANSPORT_ERROR_NAMES = Object.freeze(['NetworkError', 'UnknownError', 'InvalidStateError', 'NotFoundError', 'NotReadableError']);
+export const isTransportFailure = err => !!err && typeof err === 'object' && TRANSPORT_ERROR_NAMES.includes(err.name);
+
+/** Pause reasons caused by the link (as opposed to the user). */
+export const LINK_PAUSE_REASONS = Object.freeze(['transport_disconnected', 'transport_replaced', 'transport_failure']);
+
 const ACTIVE = new WeakMap(); // poller → running/paused session (one logger per poller)
 let sessionCounter = 0;
 
@@ -80,6 +93,7 @@ export class LoggerSession {
     this.resolved = resolveProfile(profile, this.db, { intervals: opts.intervals });
     this.profileId = this.resolved.profile.id;
     this.appVersion = opts.appVersion || null;
+    this.build = opts.build || null;   // e.g. { version: '8f62772', date: '2026-12-09' } from the standalone build
     this.clock = opts.clock || { now: () => Date.now(), mono: () => performance.now() };
     this.watchdogMs = opts.watchdogMs ?? 1000;
     this.sink = opts.sink || null;
@@ -116,6 +130,7 @@ export class LoggerSession {
     this._hooks = null;
     this._watchTimer = null;
     this._pollerSeenRunning = false;
+    this._failedElm = null;            // ELM instance whose link threw a transport error
   }
 
   /* ------------------------------------------------------------ lifecycle */
@@ -172,6 +187,10 @@ export class LoggerSession {
       this._event('resume_refused', { reason: 'source_mismatch', locked: this.lockedSource, current: src });
       throw new Error(`cannot resume: transport now produces "${src}" data, this session records "${this.lockedSource}" only`);
     }
+    if (this._failedElm && elm === this._failedElm) {
+      this._event('resume_refused', { reason: 'transport_failed' });
+      throw new Error('cannot resume: the USB/serial link failed — reconnect first');
+    }
     if (elm?.initialized === false) {
       this._event('resume_refused', { reason: 'transport_not_initialized' });
       throw new Error('cannot resume: the ELM327 link is not initialised (reconnect first)');
@@ -181,6 +200,7 @@ export class LoggerSession {
       this._lockedElm = elm;
     }
     this._pollerSeenRunning = !!this.poller.running;
+    this._failedElm = null;
     if (!this._hooksIntact()) this._reinstallHooks();
     this.state = 'running';
     this._event('resume', {});
@@ -404,10 +424,21 @@ export class LoggerSession {
     if (err) {
       this._counts.jobErrors++;
       const msg = err?.message || String(err);
-      this._event('job_error', { job: job.key, error: msg, nrc: err?.nrc ?? null, consecutive: job.errors ?? null });
+      const name = err?.name || null;
+      this._event('job_error', { job: job.key, error: msg, name, nrc: err?.nrc ?? null, consecutive: job.errors ?? null });
       for (const en of entries) {
         if (this._decodedThisJob.has(en.sid)) continue; // decoded before the failure: keep as is
         this._record(en, { t, mono, timeBasis: 'job_end', value: null, raw: null, quality: 'error', fresh: false, error: msg });
+      }
+      if (isTransportFailure(err)) {
+        // the port itself is gone (e.g. USB unplugged): stop polling into a dead link
+        // instead of recording a stream of errors as if the ECUs were not answering
+        this._failedElm = this.poller.elm;
+        this._decodedThisJob.clear();
+        this._jobStamp = null;
+        this._event('transport_failure', { job: job.key, error: msg, name });
+        this.pause('transport_failure');
+        return;
       }
     } else {
       for (const en of entries) {
@@ -494,6 +525,12 @@ export class LoggerSession {
     return this._event(type, detail);
   }
 
+  /** The link this session would resume on is usable (initialised and not the one that failed). */
+  linkReady() {
+    const elm = this.poller.elm;
+    return !!elm && elm.initialized !== false && elm !== this._failedElm;
+  }
+
   /* ------------------------------------------------------------- queries */
 
   /**
@@ -562,6 +599,7 @@ export class LoggerSession {
       formatVersion: 2,
       sessionId: this.id,
       appVersion: this.appVersion,
+      build: this.build,
       profile: { id: this.profileId, label: this.resolved.profile.label },
       car: this.db.carKey,
       startedAt: this.startedAt ? new Date(this.startedAt).toISOString() : null,
@@ -578,7 +616,7 @@ export class LoggerSession {
           decode: 'Host time when the Poller decoded the response; shared by all fields of that response. It is AFTER the ECU sampled the value, by the request round trip plus queueing (not measured).',
           job_end: 'Host time when a job failed or ended without data for this field (value is null).',
         },
-        ecu_acquisition_time: 'Not available. ECUs do not timestamp these responses and the request start is not observable in Phase 1.',
+        ecu_acquisition_time: 'Not available. ECUs do not timestamp these responses and the request start is not observable by the logger.',
         free_frames: 'A free-frame value was broadcast by the ECU at some point between the capture request and its decode; the exact broadcast time is not observable.',
         fresh: 'true only for values decoded by the job that just ran.',
       },

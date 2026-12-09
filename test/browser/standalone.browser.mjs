@@ -124,6 +124,8 @@ test('standalone file://, offline: UI, logger lifecycle, exports, reload and res
   assert.equal(recs[0].record, 'manifest');
   assert.equal(recs[0].storage.status, 'complete');
   assert.deepEqual(recs[0].sources, ['demo']);
+  assert.equal(recs[0].build?.standalone, true, 'manifest identifies the standalone build');
+  assert.match(recs[0].build.version, /^[0-9a-f]{7}/);
   assert.equal(recs[0].containsVehicleData, false);
   const samples = recs.filter(r => r.record === 'sample');
   assert.equal(samples.length, completeSamples);

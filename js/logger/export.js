@@ -38,7 +38,7 @@ export function exportFileName(meta, ext) {
 /** The manifest written at the top of a JSONL export, built from the stored metadata. */
 export function storedManifest(meta) {
   const base = meta.manifest ? { ...meta.manifest } : {
-    format: 'zoeweb-log', formatVersion: 2, sessionId: meta.id, appVersion: meta.appVersion,
+    format: 'zoeweb-log', formatVersion: 2, sessionId: meta.id, appVersion: meta.appVersion, build: meta.build ?? null,
     profile: { id: meta.profile, label: meta.profileLabel }, car: meta.car,
     startedAt: meta.startedAt ? new Date(meta.startedAt).toISOString() : null,
     stoppedAt: null, sources: meta.source ? [meta.source] : [],
@@ -60,6 +60,7 @@ export function storedManifest(meta) {
       incompleteReasons: meta.incompleteReasons || [],
       committed: meta.committed,
       lost: meta.lost,
+      gaps: meta.gaps ?? null,
       storageErrors: meta.storageErrors || [],
       endedAt: meta.endedAt ? new Date(meta.endedAt).toISOString() : null,
       lastHeartbeat: meta.lastHeartbeat ? new Date(meta.lastHeartbeat).toISOString() : null,
