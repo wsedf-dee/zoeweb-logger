@@ -276,7 +276,8 @@ async function usbRecording(page) {
 
 async function confirmResumeAndStop(page, pausedRe) {
   await waitStat(page, 'state', pausedRe);
-  assert.match(await page.locator('#lg-warnings').textContent(), /Vehicle connection lost/);
+  // the warning is raised by the controller's next tick (≤ 1 s after the pause)
+  await page.waitForFunction(() => /Vehicle connection lost/.test(document.getElementById('lg-warnings').textContent), null, { timeout: 5000 });
   const frozen = await stat(page, 'samples');
   await page.waitForTimeout(1500);
   assert.equal(await stat(page, 'samples'), frozen, 'nothing recorded while unplugged');
