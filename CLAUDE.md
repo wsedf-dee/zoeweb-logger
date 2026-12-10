@@ -22,7 +22,8 @@ Read the relevant files directly; this map only says where things are. Keep it u
 - Tests: `test/*.test.mjs` (Node, `npm test`), `test/browser/*.browser.mjs` (Playwright, `npm run test:browser`, `npm run test:standalone`), helpers in `test/helpers.mjs`.
 - Docs: `docs/logger-analysis/` (parameter inventory, polling and logger architecture, Phase 1/2 implementation notes), `docs/ANDROID_PHASES_BCD.md` (later phases, reference only).
 - Not part of the app: `tools/` (DDT finder, SPP bridge helper), `screenshots/`.
-- Android (Phase A, to be created): `android/` only; web source is copied in at build time, never duplicated.
+- Android integration in the web app: `js/platform/android.js` (shell detection, hidden write screens, Demo-only transport, export protocol); hooks in `js/main.js` and `js/screens/logger.js`. Tests: `test/android-shell.test.mjs`, `test/browser/android.browser.mjs` (simulated shell, not a device test).
+- Android app: `android/` (`README.md` build + T01-T15 steps, `COMPATIBILITY.md`, `BASELINE.md`). Kotlin in `android/app/src/main/java/io/github/wsedfdee/zoeweblogger/`: `MainActivity.kt`, `web/` (origin + URL policy), `export/` (SAF export channel), `usb/` (USB Diagnostics). Web source is copied in at build time by the `copyWebAssets` Gradle task, never duplicated.
 
 ## Android support
 - `minSdk 26` (Android 8.0). Prioritize performance and testing on Android 10 / API 29 and newer; Android 8-9 must pass core compatibility tests. Below Android 8 is unsupported.
