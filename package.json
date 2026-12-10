@@ -6,7 +6,10 @@
   "license": "GPL-3.0",
   "scripts": {
     "build": "node build/build.mjs",
-    "test": "node --test \"test/*.test.mjs\""
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:browser": "node --test \"test/browser/*.browser.mjs\"",
+    "test:all": "npm test && npm run test:browser",
+    "test:standalone": "npm run build && node --test test/browser/standalone.browser.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.0"

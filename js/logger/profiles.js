@@ -117,9 +117,9 @@ export const PROFILES = Object.freeze({
       e('793.622001.24', 'medium', 'Mains phase 1 current RMS (BCB)'),
       e('793.62503a.24', 'medium', 'Mains phase 2 current RMS (BCB)'),
       e('793.62503b.24', 'medium', 'Mains phase 3 current RMS (BCB)'),
-      e('793.62502c.24', 'medium', 'Mains phase 1 voltage (BCB)'),
-      e('793.62502d.24', 'medium', 'Mains phase 2 voltage (BCB)'),
-      e('793.62502e.24', 'medium', 'Mains phase 3 voltage (BCB)'),
+      // Mains phase voltages (793 22502C/D/E) removed: on the ZE40 (2017) test car the BCB
+      // answered raw 32000 (= offset, 0 V) in all 84 reads during 3-phase charging at ~12 A/phase,
+      // i.e. not measured. Three extra requests per cycle for a constant.
       e('793.62504a.24', 'medium', 'Mains active power (BCB)'),
       e('7ec.622005.24', 'medium', '12 V battery voltage'),
       e('7ec.623024.24', 'medium', 'DC-DC output voltage'),

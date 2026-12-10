@@ -40,12 +40,13 @@ const assetB64 = gzipSync(JSON.stringify(assets), { level: 9 }).toString('base64
 // 3. assemble the HTML from index.html
 const css = readFileSync(join(root, 'css/app.css'), 'utf8');
 let version = 'dev';
-try { version = execSync('git describe --tags --always', { cwd: root }).toString().trim(); } catch (_) {}
+try { version = execSync('git describe --tags --always --dirty', { cwd: root }).toString().trim(); } catch (_) {}
 
 let html = readFileSync(join(root, 'index.html'), 'utf8');
 html = html.replace('<link rel="stylesheet" href="css/app.css">',
   `<!-- ZoeWeb single-file build ${version} (${new Date().toISOString().slice(0, 10)}) -->\n  <style>\n${css}\n  </style>`);
 html = html.replace('<script type="module" src="js/main.js"></script>',
+  `<script>window.__ZOEWEB_BUILD__=${JSON.stringify({ version, date: new Date().toISOString().slice(0, 10), standalone: true })};</script>\n` +
   `<script>window.__ZOEWEB_ASSETS__=${JSON.stringify(assetB64)};</script>\n` +
   `  <script>\n${js}\n  </script>`);
 
