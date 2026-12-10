@@ -63,13 +63,13 @@ Physical only (needs the vLinker FS and the car); emulators SKIP.
 
 | Case | Xiaomi (phys.) |
 |---|---|
-| B01 bench connect, session counters | NOT TESTED |
+| B01 bench connect, session counters | PASS (2026-12-10, 115200 Bd) |
 | B02 permission denied on Connect | NOT TESTED |
 | B03 unplug while connected, reconnect | NOT TESTED |
 | B04 car: live values, auto-detect | NOT TESTED |
 | B05 Data Logger with vehicle data, export | NOT TESTED |
 | B06 link loss during vehicle recording | NOT TESTED |
-| B07 redacted report with serial session block | NOT TESTED |
+| B07 redacted report with serial session block | PASS (during an open session; after-close not yet checked) |
 
 Automated Phase B checks (cloud, 2026-12-10, no device):
 - native filter vs. shared vectors (JVM);
@@ -78,6 +78,30 @@ Automated Phase B checks (cloud, 2026-12-10, no device):
 - web app connected over a simulated `ZoeWebUsb` in desktop Chromium, where every line sent matched the filter grammar.
 
 None of these are hardware tests.
+
+### Owner bench run 2026-12-10 — Xiaomi 14T Pro + vLinker FS (physical, no car)
+
+App `0.2.0-phase-b-debug`, Android 16 (API 36), WebView
+`com.google.android.webview` 158.0.8127.92. Evidence: 3 screenshots and a
+redacted USB report (generated 2026-12-10T20:15:45Z), sent in the session chat.
+
+- **B01 PASS.** Connection "USB adapter via OTG", 115200 Bd. The status line
+  read "Connected — USB vLinker FS (FtdiSerialDriver) @ 115200 Bd". The app
+  shows this only after `Elm327.init` received `OK` for every init command,
+  so the adapter answered over the serial link at 115200 Bd. USB diagnostics
+  showed "Serial session: OPEN, device 0x0403:0x6015 @ 115200 Bd" and
+  "Lines sent: 46; lines blocked by the read-only filter: 0".
+- **B07 PASS** for a report taken during an open session. The report has the
+  serial session block (state, device, baud, lines sent/blocked). It contains
+  no USB serial number ("not read (privacy)") and no phone identifiers. A
+  report after the session closes has not been checked yet.
+- Earlier round, same day (19:19–19:22 UTC): the owner changed the baud
+  setting (9600 and others) without pressing Connect. The four reports from
+  that round correctly say no serial port was opened. Grant, deny and detach
+  in USB diagnostics behaved as in T13/T14. That round is not a B01–B03 result.
+- Still NOT TESTED: B02 (deny on Connect), B03 (unplug while connected), other
+  baud rates on a real connection, and all car tests (B04–B06). No vehicle data
+  has been read yet: the bench run had no car attached.
 
 ## Owner report 2026-12-10 — Xiaomi 14T Pro (physical)
 
