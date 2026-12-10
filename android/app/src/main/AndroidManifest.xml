@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      Phase A: no INTERNET permission. The web app is served from bundled assets
+      through WebViewAssetLoader; external links open in the user's browser.
+      No storage permission: exports go through the system document picker (SAF).
+    -->
+
+    <!-- USB OTG is optional so Demo mode works on phones without USB host support. -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ZoeWeb"
+        tools:targetApi="31">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:exported="true"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          No USB_DEVICE_ATTACHED intent filter / device_filter.xml: the vLinker FS
+          VID/PID are not verified yet and must not be guessed. Attach/detach are
+          received at runtime by UsbDiagnosticsActivity.
+        -->
+        <activity
+            android:name=".usb.UsbDiagnosticsActivity"
+            android:exported="false"
+            android:label="@string/usb_diagnostics"
+            android:parentActivityName=".MainActivity" />
+
+        <activity
+            android:name=".AboutActivity"
+            android:exported="false"
+            android:label="@string/about"
+            android:parentActivityName=".MainActivity" />
+    </application>
+</manifest>

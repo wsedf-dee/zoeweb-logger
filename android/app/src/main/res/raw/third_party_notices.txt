@@ -1,0 +1,45 @@
+ZoeWeb Logger for Android
+Copyright (C) the ZoeWeb and ZoeWeb Logger contributors.
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 3 (GPL-3.0) as published by
+the Free Software Foundation. It is distributed WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+PURPOSE. See "Full GPL-3.0 text" for the complete licence.
+
+Source code: https://github.com/wsedf-dee/zoeweb-logger
+Fork of: https://github.com/pjpetrov/zoeweb (GPL-3.0)
+
+Vehicle databases and protocol knowledge: CanZE (https://github.com/fesch/CanZE),
+GPL-3.0. DDT4All databases are NOT bundled; they remain user-supplied.
+
+This app is read-only: it does not write to, reset or clear any vehicle ECU.
+Use at your own risk; never operate while driving.
+
+Third-party components
+----------------------
+AndroidX (core, appcompat, activity, webkit) — Apache License 2.0
+  https://developer.android.com/jetpack/androidx
+
+usb-serial-for-android (com.github.mik3y) — MIT License
+  https://github.com/mik3y/usb-serial-for-android
+  Used only to identify a candidate driver; no port is opened in this version.
+
+  MIT License (as declared in the library's published POM):
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+  Copyright notice: see LICENSE.txt in the usb-serial-for-android repository
+  (the exact upstream copyright line must be copied here before any release).

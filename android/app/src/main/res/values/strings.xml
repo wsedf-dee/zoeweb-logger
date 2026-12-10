@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ZoeWeb Logger</string>
+    <string name="toolbar_status">ZoeWeb Logger · read-only · Demo only</string>
+    <string name="usb_diagnostics">USB diagnostics</string>
+    <string name="about">About and licences</string>
+    <string name="refresh">Refresh</string>
+    <string name="export_report">Export redacted report…</string>
+    <string name="request_permission">Request USB permission</string>
+    <string name="permission_granted">Permission granted</string>
+    <string name="webview_unsupported_title">WebView update needed</string>
+    <string name="webview_unsupported">This Android System WebView does not support the secure, origin-restricted export channel this app requires. Update \"Android System WebView\" (or Chrome) from the app store and start the app again.</string>
+    <string name="no_downloads">Downloads are not available in the app. Use the Data Logger export buttons.</string>
+    <string name="no_browser">No app available to open this link.</string>
+    <string name="source_code">Source code</string>
+    <string name="full_licence">Full GPL-3.0 text</string>
+    <string name="report_preview_title">Redacted USB report</string>
+    <string name="report_preview_hint">This exact text will be saved. It contains no USB serial number and no phone identifiers.</string>
+    <string name="save">Save…</string>
+    <string name="cancel">Cancel</string>
+    <string name="report_saved">Report saved.</string>
+    <string name="report_failed">Saving the report failed: %1$s</string>
+</resources>

@@ -1,0 +1,202 @@
+# Android compatibility record
+
+Status values: **PASS**, **FAIL**, **SKIP** (not applicable), **NOT TESTED**.
+Every PASS must name its evidence (device or emulator, Android/HyperOS version,
+WebView version, date, screenshot/log). Emulator and physical device results are
+recorded separately. The cloud build container has no Android emulator (no KVM)
+and no USB device; device results come from the owner.
+
+Builds: `0.1.0-phase-a` (versionCode 1, tested 2026-12-10) `0.1.1-phase-a` (versionCode 2, tested 2026-12-10) and `0.1.2-phase-a` (versionCode 3) debug, `minSdk 26`, `targetSdk 36`,
+`compileSdk 36`. Test case definitions (T01–T15): see `CLAUDE.md`, steps in
+`android/README.md`.
+
+## Build-time checks (cloud container, 2026-12-10)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Debug APK build (`:app:assembleDebug`) | PASS | `android/app/build/outputs/apk/debug/app-debug.apk` built; `aapt2 dump badging`: minSdk 26, targetSdk 36, permissions: only the AndroidX `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (no INTERNET, no storage), `android.hardware.usb.host` not required |
+| APK contents | PASS | `index.html`, `js/**`, `css/**`, `assets/**` (ECU databases), `LICENSE` bundled; `sw.js` absent; build marker injected into the bundled `index.html` |
+| Android unit tests (`:app:testDebugUnitTest`) | PASS | 15/15 (UrlPolicyTest 5, ExportProtocolTest 7, UsbReportTest 3) — JVM only, no device |
+| Android lint (`:app:lintDebug`) | PASS (0 errors) | remaining warnings: newer AndroidX versions available (versions are pinned on purpose), cosmetic layout/i18n warnings |
+| Node unit tests (`npm test`) | PASS | incl. `test/android-shell.test.mjs` (export protocol vs. fake native side) |
+| Browser tests (`npm run test:browser`) | PASS | incl. `test/browser/android.browser.mjs`: real web app on `https://appassets.androidplatform.net` in desktop Chromium with a simulated native object — not a WebView/device test |
+| Standalone build (`npm run test:standalone`) | PASS | `dist/zoeweb.html` built and opened from `file://` |
+
+## Device / emulator matrix (T01–T15)
+
+Columns: **Xiaomi** = Xiaomi 14T Pro, Xiaomi HyperOS 3.0.307.0.WNNEUXM.C07,
+Android 16 (API 36, build BP2A.250605.031.A3, security patch 2026-10-01),
+physical, priority gate; WebView `com.google.android.webview` 158.0.8127.92 (from the USB report); tested builds
+`0.1.0-phase-a` (`d15a630-dirty-android`), `0.1.1-phase-a` (`d1d4240-android`) and `0.1.2-phase-a` (`e0c873c-android`), owner, 2026-12-10;
+**E29** / **E26** = API 29 / API 26 emulators (priority gates); others as available.
+
+| Case | Xiaomi (phys.) | E26 | E28 | E29 | E30 | E31/32 | E33 | E34 | E35 | E36 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| T01 clean install + launch | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T02 update install keeps data | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T03 offline launch (airplane mode) | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T04 Demo live values, labeled demo | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T05 Logger start/pause/stop (Demo) | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T06 history survives rotation | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T07 history survives force-stop | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T08 CSV export via SAF, opens | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T09 JSONL export via SAF, opens | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T10 external links → browser | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T11 write screens hidden | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T12 USB view, nothing attached | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T13 vLinker FS attach/detach | PASS | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
+| T14 USB permission grant/deny | PASS | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
+| T15 redacted report, no port opened | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+
+T13/T14 need a physical USB device; on plain emulators they are SKIP unless USB
+passthrough is configured (then record it as such).
+
+vLinker FS: VID/PID, interfaces and the driver candidate were read on the Xiaomi
+by the app's own USB Diagnostics view (T13, 2026-12-10, below). Serial
+communication through the adapter (port open, ELM327) is **UNVERIFIED** until
+Phase B. Do not copy IDs into this file from anywhere but the app's own USB
+Diagnostics view.
+
+## Owner report 2026-12-10 — Xiaomi 14T Pro (physical)
+
+Reported by the owner in the session chat, each item as "works as planned".
+Device confirmed by an "About phone" screenshot: Xiaomi 14T Pro, HyperOS
+3.0.307.0.WNNEUXM.C07, Android 16 BP2A.250605.031.A3, security patch 2026-10-01.
+WebView version not recorded yet (shown in the USB report, T15).
+
+| Case | Result | What was reported |
+|---|---|---|
+| APK SHA-256 check | PASS | hash checked against `916e897a50f2ce85b239a239eef2e3389a79882302a42b91aa71144ac95c41ab` |
+| T01 clean install + launch | PASS | installed; no unexpected storage or internet permission requested |
+| T03 offline launch | PASS | airplane mode / network off, app started from the local origin |
+| T04 Demo live values | PASS | short Demo logging run |
+| T05 Logger start/pause/stop (Demo) | PASS | exports below: charging and battery sessions contain start, pause, resume, stop events |
+| T07 history survives force-stop | PASS | short Demo session, app killed and restarted, history kept |
+| T08 CSV export via SAF, opens | PASS | saved via system picker, opened in another app |
+| T09 JSONL export via SAF, opens | PASS | saved via system picker, opened in another app |
+| T08/T09 cancelled/failed save | PASS | no half-written file left behind |
+| T10 external links → browser | PASS | CanZE link opened in the external browser |
+| T11 write screens hidden | PASS | DTC, Service, Backups, Pro, Expert hidden; only Demo connection selectable |
+| About / GPL-3.0 / source link | PASS | GPL-3.0 licence and source link shown |
+| T02 update install keeps data | NOT TESTED | not in the first report; PASS in the second run below |
+| T06 history survives rotation | PASS (partial) | landscape screenshot shows the same 4 recordings as portrait; an explicit before/after rotation and dark-mode toggle were not reported |
+| T12–T15 USB diagnostics / vLinker | NOT TESTED | not in the first report (T12 PASS in the second run below); vLinker FS remains UNVERIFIED |
+
+### Evidence received 2026-12-10 (exports + screenshots)
+
+Files were shared in the session chat; they are not committed (no personal
+logs in git). Device: Xiaomi 14T Pro (see owner report above).
+
+All four exports: `build.version` = `d15a630-dirty-android`, `platform` = `android`,
+source `demo` only, `containsVehicleData: false`, DEMO notice present, sample
+`seq` contiguous, committed count = exported sample count, all samples `quality: ok`.
+
+| Export | Status | Samples | Events | Shows |
+|---|---|---|---|---|
+| `zoeweb-charging-DEMO-20261210T072505Z.jsonl` | complete | 86 | start, guard_warning, pause, resume, stop | T05 incl. pause/resume; guard warning for BCB-OBC "session required" (no session opened) |
+| `zoeweb-driving-DEMO-20261210T072519Z.jsonl` | complete | 77 | start, stop | T05, T09 |
+| `zoeweb-battery-DEMO-20261210T072543Z.jsonl` | complete | 282 | start, pause, resume, stop | T05 incl. pause/resume |
+| `zoeweb-driving-DEMO-INCOMPLETE-20261210T072626Z.jsonl` | interrupted | 28 | start, host_hidden | T07: recording killed while running → marked INTERRUPTED with its 28 committed samples, nothing invented after the last batch |
+
+Screenshots: Settings → Connection offers only Demo, the other three marked
+"not available in the Android app yet" (T11); Data Logger history in portrait
+and landscape with the same recordings and the INTERRUPTED row (T06 partial, T07).
+
+Findings to follow up (not Phase A failures):
+- Storage line shows `persistent: no (may be evicted under disk pressure)`. Whether
+  Android WebView can evict this app's IndexedDB under disk pressure, and whether
+  "Request persistent storage" is granted in the WebView, is not verified. Relevant
+  to "never silently lose recorded samples"; Phase C moves the authoritative store
+  to native storage, until then exports are the backup.
+- The tested APK was built from a working tree with uncommitted changes
+  (`-dirty`). Future test APKs should be built from a clean commit so the
+  `build.version` in exports identifies the exact code.
+- Cosmetic: Settings still shows Web Serial / PC-bridge controls and hints that do
+  nothing on Android; the native toolbar is an otherwise empty bar holding only ⋮.
+
+## Owner report 2026-12-10 (second run) — `0.1.1-phase-a`, Xiaomi 14T Pro
+
+Build `0.1.1-phase-a` (versionCode 2), built from clean commit `d1d4240`,
+APK SHA-256 `3468f88fda1260a2659585f038f78ba016fd35c7205892eef883c496d7a86a66`.
+Evidence: 9 screenshots and one JSONL export shared in the session chat (not committed).
+
+| Case | Result | Evidence |
+|---|---|---|
+| T02 update install keeps data | PASS | 0.1.1 installed over 0.1.0 (Play Protect and Xiaomi security scan passed); the 4 earlier recordings are still in the history, portrait and landscape |
+| T12 USB view, nothing attached | PASS | USB diagnostics shows "No USB devices attached." |
+| T11 write screens hidden | PASS | sidebar without DTC/Service/Backups/Pro/Expert; footer `v2026-09-08.1 (d1d4240-android)` |
+| Fixes from the first run | PASS | toolbar shows "ZoeWeb Logger · read-only · Demo only"; Settings shows only the Demo connection plus the Android hint |
+| Export from clean build | PASS | `zoeweb-driving-DEMO-20261210T074748Z.jsonl`: `build.version` `d1d4240-android`, `platform` `android`, status complete, 170 committed = 170 exported, `seq` contiguous, all `quality: ok`, source `demo`, events start/stop, no warnings, no storage errors |
+| "Request persistent storage" | FAIL (known limitation) | after the button the storage line stays `persistent: no (may be evicted under disk pressure)`; each tap appends one more identical warning line (4 lines within 4 s) |
+
+Persistent storage finding: Android WebView answers `navigator.storage.persist()`
+with `false`, so the button cannot succeed in the app. The data still lives in
+the app's private WebView storage (not shared with other apps); it is deleted
+by uninstall or "Clear data". Whether WebView evicts this app's IndexedDB under
+disk pressure is **not verified**. Until Phase C (native authoritative store),
+exports are the backup.
+
+Fixed in `0.1.2-phase-a` (not yet device-tested): in the Android app the logger
+no longer calls `persist()` (neither from the button nor on recording start), the
+"Request persistent storage" button is hidden, the storage line explains the
+app-private storage and recommends exports, and the repeated warning is gone.
+Browser/standalone behaviour is unchanged (`persistRequests` defaults to true).
+Covered by `test/phase2.test.mjs` and `test/browser/android.browser.mjs`.
+
+## Owner report 2026-12-10 (third run) — `0.1.2-phase-a`, Xiaomi 14T Pro
+
+Build `0.1.2-phase-a` (versionCode 3), clean commit `e0c873c`, APK SHA-256
+`8836fd890224c25a970af62292a9571f3c4fd452336f8d2c1ce463aec8658c67`.
+Evidence: 5 screenshots and 4 JSONL exports shared in the session chat (not committed).
+All exports: `build.version` `e0c873c-android`, source `demo`, `seq` contiguous,
+committed = exported, all samples `quality: ok`, no warnings, no storage errors.
+
+| Case | Result | Evidence |
+|---|---|---|
+| Persistent-storage fix | PASS | Data Logger shows the Android storage note ("… export important recordings."), no "Request persistent storage" button; exports contain no persistent-storage warning |
+| T06 history survives rotation / uiMode change | PASS | portrait and landscape screenshots at 11:46 show the same recordings; system dark/light toggle done. The app stays dark in light mode: expected, the web app has no light theme (browser build is the same); not a defect |
+| T05 pause/resume | PASS | `…T104054Z` (239 samples): pause, resume events |
+| T07 kill while recording | PASS | `…T103953Z`: status interrupted, 104 committed samples, last event `host_hidden`, nothing after the last batch |
+| Link loss during recording (Demo) | PASS | `…T104054Z` and `…T104153Z` (84 samples): `transport_disconnected` → pause; Resume while disconnected refused ("cannot resume: the ELM327 link is not initialised (reconnect first)", event `resume_refused`); after reconnect `auto_resume` (Demo only); status INCOMPLETE with the link-loss time in the notice |
+| Normal recording | PASS | `…T104521Z`: complete, 63 samples, start/stop |
+
+## Owner report 2026-12-10 (fourth run) — USB with vLinker FS, `0.1.2-phase-a`
+
+Xiaomi 14T Pro, physical, vLinker FS on USB-C OTG (not connected to the car).
+Evidence: 7 screenshots and two redacted reports (`zoeweb-usb-report.txt`, 15:26:03Z,
+permission not granted; `zoeweb-usb-report_1.txt`, 15:26:15Z, granted), shared in
+the session chat. The reports contain no personal data; the device data below is
+copied from them.
+
+Observed device (as reported by Android `UsbManager`, nothing opened):
+
+| Field | Value |
+|---|---|
+| VID:PID | `0x0403:0x6015` |
+| Manufacturer / product strings | `www.vgatemall.com` / `vLinker FS` |
+| Device release (bcdDevice) | `10.00` (shown as "USB version" in 0.1.2, label corrected afterwards: `UsbDevice.getVersion()` is the device release, not the USB spec version) |
+| Device class | per-interface |
+| Interfaces | 1: #0 alt 0, vendor specific (sub 0xFF, proto 0xFF) |
+| Endpoints | `0x81` IN bulk 64 B, `0x02` OUT bulk 64 B |
+| Driver candidate (usb-serial-for-android 3.12.0 probe) | `FtdiSerialDriver`, 1 port — probe table match only, port not opened |
+
+| Case | Result | Evidence |
+|---|---|---|
+| T13 attach/detach | PASS | attached: device data above shown; unplugged: status "Detached: 0x0403:0x6015", list "No USB devices attached." |
+| T14 permission deny | PASS | system dialog "A(z) ZoeWeb Logger hozzáférhet ehhez: vLinker FS?" → Mégse: "Permission denied: 0x0403:0x6015", Permission: not granted, button "Request USB permission" stays enabled |
+| T14 permission grant | PASS | → OK: "Permission granted: 0x0403:0x6015", Permission: granted, button "Permission granted" disabled |
+| T15 redacted report | PASS | preview dialog then SAF save; "Serial number: not read (privacy)"; no phone identifiers beyond the model number; WebView version recorded |
+| T15 no port opened / zero bytes sent | PASS (by design + code) | the report states no port was opened; the app code contains no `UsbManager.openDevice`, no serial port `open` and no USB write: the only write is the report file through SAF. Not measured with a USB analyser. |
+
+## Evidence log
+
+Add one entry per test run:
+
+```
+Date:
+Tester:
+Device / emulator: (model, Android + HyperOS/build, physical|emulator)
+WebView: (package + version, from the USB report)
+APK: (versionName, git describe from the logger export "build" field)
+Cases: T..: PASS/FAIL/SKIP — note / screenshot / log file
+```
