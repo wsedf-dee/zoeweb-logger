@@ -53,6 +53,31 @@ vLinker FS: VID/PID, interfaces and driver match are **UNVERIFIED** until T13 is
 run on the Xiaomi. Do not copy IDs into this file from anywhere but the app's
 own USB Diagnostics view.
 
+## Owner report 2026-12-10 (device not yet stated)
+
+Reported by the owner in the session chat, each item as "works as planned".
+The report did not name the device, Android/HyperOS version or WebView version,
+so the results are kept here and NOT copied into a device column of the matrix
+above until those details are recorded. No screenshots or logs attached yet.
+
+| Case | Result | What was reported |
+|---|---|---|
+| APK SHA-256 check | PASS | hash checked against `916e897a50f2ce85b239a239eef2e3389a79882302a42b91aa71144ac95c41ab` |
+| T01 clean install + launch | PASS | installed; no unexpected storage or internet permission requested |
+| T03 offline launch | PASS | airplane mode / network off, app started from the local origin |
+| T04 Demo live values | PASS | short Demo logging run |
+| T05 Logger start/pause/stop (Demo) | PASS (partial) | short Demo recording; pause/resume not mentioned explicitly |
+| T07 history survives force-stop | PASS | short Demo session, app killed and restarted, history kept |
+| T08 CSV export via SAF, opens | PASS | saved via system picker, opened in another app |
+| T09 JSONL export via SAF, opens | PASS | saved via system picker, opened in another app |
+| T08/T09 cancelled/failed save | PASS | no half-written file left behind |
+| T10 external links → browser | PASS | CanZE link opened in the external browser |
+| T11 write screens hidden | PASS | DTC, Service, Backups, Pro, Expert hidden; only Demo connection selectable |
+| About / GPL-3.0 / source link | PASS | GPL-3.0 licence and source link shown |
+| T02 update install keeps data | NOT TESTED | not in the report |
+| T06 history survives rotation | NOT TESTED | not in the report |
+| T12–T15 USB diagnostics / vLinker | NOT TESTED | not in the report; vLinker FS remains UNVERIFIED |
+
 ## Evidence log
 
 Add one entry per test run:
