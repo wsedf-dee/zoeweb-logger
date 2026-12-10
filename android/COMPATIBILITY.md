@@ -3,11 +3,10 @@
 Status values: **PASS**, **FAIL**, **SKIP** (not applicable), **NOT TESTED**.
 Every PASS must name its evidence (device or emulator, Android/HyperOS version,
 WebView version, date, screenshot/log). Emulator and physical device results are
-recorded separately. Nothing below was run on an emulator or a phone yet: the
-cloud build container has no Android emulator (no KVM) and no USB device. This
-is the expected hardware gate, not a failure.
+recorded separately. The cloud build container has no Android emulator (no KVM)
+and no USB device; device results come from the owner.
 
-Build under test: `0.1.0-phase-a` debug, `minSdk 26`, `targetSdk 36`,
+Builds: `0.1.0-phase-a` (versionCode 1, tested 2026-12-10) and `0.1.1-phase-a` (versionCode 2) debug, `minSdk 26`, `targetSdk 36`,
 `compileSdk 36`. Test case definitions (T01–T15): see `CLAUDE.md`, steps in
 `android/README.md`.
 
@@ -25,22 +24,25 @@ Build under test: `0.1.0-phase-a` debug, `minSdk 26`, `targetSdk 36`,
 
 ## Device / emulator matrix (T01–T15)
 
-Columns: **Xiaomi** = Xiaomi 14T Pro, HyperOS 3 (physical, priority gate);
+Columns: **Xiaomi** = Xiaomi 14T Pro, Xiaomi HyperOS 3.0.307.0.WNNEUXM.C07,
+Android 16 (API 36, build BP2A.250605.031.A3, security patch 2026-10-01),
+physical, priority gate; WebView version not yet recorded; tested build
+`0.1.0-phase-a` (`d15a630-dirty-android`), owner, 2026-12-10;
 **E29** / **E26** = API 29 / API 26 emulators (priority gates); others as available.
 
 | Case | Xiaomi (phys.) | E26 | E28 | E29 | E30 | E31/32 | E33 | E34 | E35 | E36 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| T01 clean install + launch | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T01 clean install + launch | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T02 update install keeps data | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T03 offline launch (airplane mode) | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T04 Demo live values, labeled demo | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T05 Logger start/pause/stop (Demo) | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T06 history survives rotation | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T07 history survives force-stop | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T08 CSV export via SAF, opens | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T09 JSONL export via SAF, opens | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T10 external links → browser | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T11 write screens hidden | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T03 offline launch (airplane mode) | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T04 Demo live values, labeled demo | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T05 Logger start/pause/stop (Demo) | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T06 history survives rotation | PASS (partial) | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T07 history survives force-stop | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T08 CSV export via SAF, opens | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T09 JSONL export via SAF, opens | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T10 external links → browser | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T11 write screens hidden | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T12 USB view, nothing attached | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T13 vLinker FS attach/detach | NOT TESTED | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
 | T14 USB permission grant/deny | NOT TESTED | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
@@ -53,12 +55,12 @@ vLinker FS: VID/PID, interfaces and driver match are **UNVERIFIED** until T13 is
 run on the Xiaomi. Do not copy IDs into this file from anywhere but the app's
 own USB Diagnostics view.
 
-## Owner report 2026-12-10 (device not yet stated)
+## Owner report 2026-12-10 — Xiaomi 14T Pro (physical)
 
 Reported by the owner in the session chat, each item as "works as planned".
-The report did not name the device, Android/HyperOS version or WebView version,
-so the results are kept here and NOT copied into a device column of the matrix
-above until those details are recorded. No screenshots or logs attached yet.
+Device confirmed by an "About phone" screenshot: Xiaomi 14T Pro, HyperOS
+3.0.307.0.WNNEUXM.C07, Android 16 BP2A.250605.031.A3, security patch 2026-10-01.
+WebView version not recorded yet (shown in the USB report, T15).
 
 | Case | Result | What was reported |
 |---|---|---|
@@ -81,8 +83,7 @@ above until those details are recorded. No screenshots or logs attached yet.
 ### Evidence received 2026-12-10 (exports + screenshots)
 
 Files were shared in the session chat; they are not committed (no personal
-logs in git). Screenshots show an Android phone status bar; the model is not
-visible, so the device is still unconfirmed.
+logs in git). Device: Xiaomi 14T Pro (see owner report above).
 
 All four exports: `build.version` = `d15a630-dirty-android`, `platform` = `android`,
 source `demo` only, `containsVehicleData: false`, DEMO notice present, sample
