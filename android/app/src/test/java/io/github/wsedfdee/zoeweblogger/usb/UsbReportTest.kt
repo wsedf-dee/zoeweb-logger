@@ -28,14 +28,14 @@ class UsbReportTest {
         assertTrue(s.contains("EP 0x81 IN  bulk"))
         assertTrue(s.contains("EP 0x02 OUT bulk"))
         assertTrue(s.contains("vendor specific"))
-        assertTrue(s.contains("UNVERIFIED, not opened"))
+        assertTrue(s.contains("probe only, this view never opens it"))
         assertTrue(s.contains("Permission: not granted"))
     }
 
     @Test fun reportStatesRedactionAndContainsNoSerial() {
         val r = UsbReport.redactedReport(env, listOf(device), "2026-12-10T07:00:00Z")
         assertTrue(r.contains("Serial number: not read (privacy)"))
-        assertTrue(r.contains("No serial port was opened"))
+        assertTrue(r.contains("no serial port has been opened since the app started"))
         // the model has no serial field at all; make sure nothing serial-like leaks via toString either
         assertFalse(UsbDeviceSnapshot::class.java.declaredFields.any { it.name.contains("serial", ignoreCase = true) })
         assertFalse(ReportEnvironment::class.java.declaredFields.any {

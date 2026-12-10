@@ -1,5 +1,6 @@
 package io.github.wsedfdee.zoeweblogger.usb
 
+import io.github.wsedfdee.zoeweblogger.serial.SerialStatus
 import java.util.Locale
 
 /**
@@ -60,6 +61,17 @@ data class ReportEnvironment(
 )
 
 object UsbReport {
+    /** The app's serial session (Phase B transport), as shown in the view and the report. */
+    fun serialStatus(s: SerialStatus.Snapshot): String = buildString {
+        if (!s.open && s.linesSent == 0L && s.linesRejected == 0L && s.lastClose == null) {
+            appendLine("Serial session: no serial port has been opened since the app started; nothing was sent.")
+            return@buildString
+        }
+        appendLine("Serial session: ${if (s.open) "OPEN" else "closed (${s.lastClose ?: "—"})"}, device ${s.device ?: "—"} @ ${s.baud ?: "—"} Bd")
+        appendLine("Lines sent: ${s.linesSent}; lines blocked by the read-only filter: ${s.linesRejected}")
+        s.lastRejection?.let { appendLine("Last blocked: $it") }
+    }
+
     fun hex4(v: Int) = String.format(Locale.ROOT, "0x%04X", v and 0xFFFF)
     fun hex2(v: Int) = String.format(Locale.ROOT, "0x%02X", v and 0xFF)
 
@@ -85,7 +97,7 @@ object UsbReport {
     }
 
     fun driverLabel(d: DriverMatch): String = when (d) {
-        is DriverMatch.Found -> "candidate ${d.driverName}, ${d.portCount} port(s) — UNVERIFIED, not opened"
+        is DriverMatch.Found -> "candidate ${d.driverName}, ${d.portCount} port(s) — probe only, this view never opens it"
         DriverMatch.None -> "no usb-serial-for-android driver matches"
         is DriverMatch.Error -> "probe error: ${d.message}"
     }
@@ -121,7 +133,12 @@ object UsbReport {
      * no USB serial number (never read), no phone serial/IMEI/Android ID, no VIN,
      * no recorded data.
      */
-    fun redactedReport(env: ReportEnvironment, devices: List<UsbDeviceSnapshot>, generatedUtc: String): String = buildString {
+    fun redactedReport(
+        env: ReportEnvironment,
+        devices: List<UsbDeviceSnapshot>,
+        generatedUtc: String,
+        serial: SerialStatus.Snapshot = SerialStatus.Snapshot(),
+    ): String = buildString {
         appendLine("ZoeWeb Logger — USB diagnostics report (redacted)")
         appendLine("Generated (UTC): $generatedUtc")
         appendLine("App: ${env.appVersion}")
@@ -130,7 +147,7 @@ object UsbReport {
         appendLine("WebView: ${env.webViewVersion ?: "unknown"}")
         appendLine("USB host feature: ${if (env.usbHostFeature) "yes" else "no"}")
         appendLine("Redacted: USB serial numbers are never read; no phone identifiers are included.")
-        appendLine("No serial port was opened and no data was sent to any device.")
+        append(serialStatus(serial))
         appendLine()
         if (devices.isEmpty()) appendLine("No USB devices attached.")
         devices.forEachIndexed { n, d ->

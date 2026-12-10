@@ -1,12 +1,13 @@
 /*
- * ZoeWeb — Android app shell integration (Phase A).
+ * ZoeWeb — Android app shell integration (Phase A, transport list from Phase B).
  *
  * The Android app (android/) shows this same web app in a WebView served from
  * the fixed local origin below. It injects exactly one JavaScript object,
  * `ZoeWebAndroid`, and only into frames of that origin
  * (WebViewCompat.addWebMessageListener). That object is an EXPORT-ONLY channel:
  * it saves a Data Logger CSV/JSONL file through the Android document picker.
- * It carries no USB, serial, ELM327 or ECU traffic.
+ * It carries no USB, serial, ELM327 or ECU traffic. The USB serial transport
+ * (Phase B) is a separate object, see ./android-usb.js.
  *
  * In every other environment (desktop Chrome/Edge, hosted page, standalone
  * file) `androidShell` is null and nothing in this module changes behaviour.
@@ -21,8 +22,8 @@ export const ANDROID_ORIGIN = 'https://appassets.androidplatform.net';
  */
 export const ANDROID_HIDDEN_SCREENS = Object.freeze(['dtc', 'service', 'backups', 'pro', 'expert']);
 
-/** Phase A has no vehicle transport on Android: only the simulated Demo car. */
-export const ANDROID_TRANSPORTS = Object.freeze(['demo']);
+/** Connections offered in the Android app: the simulated Demo car and the read-only USB transport. */
+export const ANDROID_TRANSPORTS = Object.freeze(['demo', 'androidusb']);
 
 /** Protocol constants shared with android/app/.../ExportProtocol.kt. */
 export const EXPORT_PROTOCOL_VERSION = 1;

@@ -57,6 +57,28 @@ communication through the adapter (port open, ELM327) is **UNVERIFIED** until
 Phase B. Do not copy IDs into this file from anywhere but the app's own USB
 Diagnostics view.
 
+## Phase B matrix (B01–B07, `0.2.0-phase-b`)
+
+Physical only (needs the vLinker FS and the car); emulators SKIP.
+
+| Case | Xiaomi (phys.) |
+|---|---|
+| B01 bench connect, session counters | NOT TESTED |
+| B02 permission denied on Connect | NOT TESTED |
+| B03 unplug while connected, reconnect | NOT TESTED |
+| B04 car: live values, auto-detect | NOT TESTED |
+| B05 Data Logger with vehicle data, export | NOT TESTED |
+| B06 link loss during vehicle recording | NOT TESTED |
+| B07 redacted report with serial session block | NOT TESTED |
+
+Automated Phase B checks (cloud, 2026-12-10, no device):
+- native filter vs. shared vectors (JVM);
+- `SerialSession` never writes blocked text to the port (JVM, fake port);
+- JS transport protocol (Node, fake channel);
+- web app connected over a simulated `ZoeWebUsb` in desktop Chromium, where every line sent matched the filter grammar.
+
+None of these are hardware tests.
+
 ## Owner report 2026-12-10 — Xiaomi 14T Pro (physical)
 
 Reported by the owner in the session chat, each item as "works as planned".

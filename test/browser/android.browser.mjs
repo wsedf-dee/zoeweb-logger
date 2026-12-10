@@ -57,11 +57,39 @@ function installFakeShell() {
   };
 }
 
+/**
+ * Fake native side of the USB transport (mirrors SerialBridge.kt's replies):
+ * an adapter with no car attached. It does NOT implement the read-only filter
+ * (native code, JVM tests); it records every line so the test can check them.
+ */
+function installFakeUsb() {
+  const listeners = new Set();
+  window.__usbLines = [];
+  const emit = m => setTimeout(() => { for (const l of listeners) l({ data: JSON.stringify({ v: 1, ...m }) }); }, 0);
+  window.__usbEmit = emit;
+  window.ZoeWebUsb = {
+    postMessage(str) {
+      const m = JSON.parse(str);
+      if (m.type === 'usb.connect') emit({ type: 'usb.connected', info: `USB vLinker FS (FtdiSerialDriver) @ ${m.baud} Bd`, device: '0x0403:0x6015' });
+      else if (m.type === 'usb.disconnect') emit({ type: 'usb.closed', reason: 'user' });
+      else if (m.type === 'usb.write') {
+        const lines = m.data.split('\r'); lines.pop();
+        window.__usbLines.push(...lines);
+        emit({ type: 'usb.writeResult', id: m.id, ok: true });
+        const l = lines[lines.length - 1] ?? '';
+        emit({ type: 'usb.data', data: /^at/i.test(l) || l === '' ? 'OK\r\r>' : 'NO DATA\r\r>' });
+      }
+    },
+    addEventListener(t, l) { if (t === 'message') listeners.add(l); },
+    removeEventListener(t, l) { listeners.delete(l); },
+  };
+}
+
 let browser;
 test.before(async () => { if (!skip) browser = await chromium.launch(); });
 test.after(async () => { await browser?.close(); });
 
-async function newAndroidContext({ shell = true } = {}) {
+async function newAndroidContext({ shell = true, usb = false } = {}) {
   const ctx = await browser.newContext();
   const requested = [];
   await ctx.route(`${ORIGIN}/**`, async route => {
@@ -74,6 +102,7 @@ async function newAndroidContext({ shell = true } = {}) {
     } catch { await route.fulfill({ status: 404, body: '' }); }
   });
   if (shell) await ctx.addInitScript(installFakeShell);
+  if (usb) await ctx.addInitScript(installFakeUsb);
   return { ctx, requested };
 }
 
@@ -90,7 +119,7 @@ async function open(ctx, hash = 'dashboard') {
 const WRITE_SCREENS = ['dtc', 'service', 'backups', 'pro', 'expert'];
 const navIds = page => page.$$eval('.nav-btn', bs => bs.map(b => b.dataset.id));
 
-test('android: write screens hidden, deep links fall back, Demo is the only connection', { skip, timeout: 60000 }, async () => {
+test('android: write screens hidden, deep links fall back, only the Android connections are offered', { skip, timeout: 60000 }, async () => {
   const { ctx } = await newAndroidContext();
   const { page, errors } = await open(ctx);
   const ids = await navIds(page);
@@ -109,18 +138,43 @@ test('android: write screens hidden, deep links fall back, Demo is the only conn
   await page.click('.nav-btn[data-id="settings"]');
   await page.waitForSelector('#content select option[value="demo"]', { state: 'attached' }); // route() runs on hashchange
   const opts = await page.$$eval('#content select option', os => os.map(o => ({ v: o.value, d: o.disabled, s: o.selected, t: o.textContent })));
-  const transports = opts.filter(o => ['demo', 'serial', 'ble', 'ws'].includes(o.v));
+  const transports = opts.filter(o => ['demo', 'androidusb', 'serial', 'ble', 'ws'].includes(o.v));
+  // this simulated shell has no ZoeWebUsb object: only Demo is usable
   assert.deepEqual(transports.filter(o => !o.d).map(o => o.v), ['demo']);
   assert.ok(transports.find(o => o.v === 'demo').s, 'demo selected');
-  assert.ok(transports.filter(o => o.d).every(o => /not available in the Android app/.test(o.t)));
+  assert.match(transports.find(o => o.v === 'androidusb').t, /no USB transport/);
+  assert.ok(transports.filter(o => o.d && o.v !== 'androidusb').every(o => /not available in the Android app/.test(o.t)));
   assert.match(await page.textContent('#content'), /Android app: read-only/);
   // controls that do nothing on Android are not shown
-  assert.doesNotMatch(await page.textContent('#content'), /Serial baud rate|Saved serial port|Bridge URL|spp-bridge/);
+  assert.doesNotMatch(await page.textContent('#content'), /Saved serial port|Bridge URL|spp-bridge/);
+  assert.match(await page.textContent('#content'), /Serial baud rate/);
   assert.match(await page.textContent('#content'), /USB diagnostics/);
 
   await page.click('#connect-btn');
   await page.waitForFunction(() => document.getElementById('status-text').textContent.startsWith('Connected'), null, { timeout: 20000 });
   assert.match(await page.textContent('#status-text'), /Demo|demo|simulated/i);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('android: USB transport connects through ZoeWebUsb, sends only read-only lines, handles unplug', { skip, timeout: 90000 }, async () => {
+  const { ctx } = await newAndroidContext({ usb: true });
+  const { page, errors } = await open(ctx);
+  await page.evaluate(() => { localStorage.setItem('zoe.transport', 'androidusb'); localStorage.setItem('zoe.autodetect', '0'); });
+  await page.reload();
+  await page.waitForFunction(() => /fields/.test(document.getElementById('status-text').textContent), null, { timeout: 20000 });
+  await page.click('#connect-btn');
+  await page.waitForFunction(() => document.getElementById('status-text').textContent.startsWith('Connected'), null, { timeout: 30000 });
+  assert.match(await page.textContent('#status-text'), /USB vLinker FS .* @ 115200 Bd/);
+  await page.waitForTimeout(3000); // let the dashboard poll a few times
+  const lines = await page.evaluate(() => window.__usbLines);
+  assert.ok(lines.includes('atsp6') && lines.some(l => /^0[0-9a-f]2[12]/i.test(l)), 'init and reads were sent');
+  // every line the web app sent would pass the native filter's grammar (AT, empty, 21xx/22xxxx single frame)
+  for (const l of lines) assert.match(l, /^(|at[0-9a-z@]+|02(21)[0-9a-f]{2}|03(22)[0-9a-f]{4})$/i, l);
+
+  await page.evaluate(() => window.__usbEmit({ type: 'usb.closed', reason: 'detached' }));
+  await page.waitForFunction(() => /USB adapter disconnected \(detached\)/.test(document.getElementById('status-text').textContent), null, { timeout: 10000 });
+  assert.equal(await page.textContent('#connect-btn'), 'Connect');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

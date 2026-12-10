@@ -1,4 +1,4 @@
-# ZoeWeb Logger — Android app (Phase A)
+# ZoeWeb Logger — Android app (Phase A + Phase B in progress)
 
 The Android app shows the existing ZoeWeb web app (repository root) in a
 locked-down WebView, plus a native USB Diagnostics view. Rules and scope:
@@ -51,6 +51,21 @@ Web tests (from the repository root): `npm test`, `npm run test:browser`,
 2. `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`
    (or copy the APK to the phone and open it; allow "install unknown apps").
 
+## Phase B device test steps (B01–B07)
+
+Phase B adds the read-only USB transport. Test on the bench (adapter only, no car)
+first; take it to the car only after B01–B03 pass. Every line the app sends to the
+adapter passes the native read-only filter; USB diagnostics (⋮ menu) shows the
+session state, the number of lines sent and the number of lines blocked.
+
+- **B01** Plug the vLinker FS in via USB-C OTG. Settings → Connection → "USB adapter via OTG (ELM327, read-only)", baud 115200. Press Connect; the first time Android asks for USB access → OK. Expected: "Connected — USB vLinker FS (FtdiSerialDriver) @ 115200 Bd". Then ⋮ → USB diagnostics: "Serial session: OPEN …", lines sent > 0, lines blocked 0. (If Connect fails with no answer, try another baud rate and note which works.)
+- **B02** Unplug/replug, press Connect and choose "Mégse/Cancel" in the dialog: a clear permission error, nothing opened; switching to Demo still works.
+- **B03** While connected, unplug the adapter: status "USB adapter disconnected (detached)"; USB diagnostics shows "closed (detached)". Plug in, Connect again: works.
+- **B04** In the car, ignition on (not driving): Connect; auto-detect should report the Zoe Ph1 database; dashboard values come from the car. Note SOC/12 V against the car's own display.
+- **B05** Data Logger, profile Driving or Battery, Start → Pause → Resume → Stop. Export JSONL/CSV: `sources` = vehicle, `containsVehicleData: true`. USB diagnostics: lines blocked still 0 (if not, note the "Last blocked" line).
+- **B06** During a vehicle recording, unplug the adapter: recording PAUSED; Resume asks to reconnect and confirm; the recording ends INCOMPLETE with the loss time.
+- **B07** Export the redacted USB report after B05: it shows the serial session block and still no USB serial number.
+
 ## Device test steps (T01–T15)
 
 Record every result with evidence in `COMPATIBILITY.md`. The app version and
@@ -70,6 +85,6 @@ WebView version are shown in the USB report (step T15).
 - **T12** Toolbar overflow (⋮) → USB diagnostics with nothing attached: "No USB devices attached" (or "USB host not available").
 - **T13** Plug the vLinker FS via USB-C OTG while the USB view is open: status "Attached: 0x….:0x….", the device block shows VID:PID, interfaces/endpoints and the driver line ("candidate … — UNVERIFIED, not opened" or "no … driver matches"). Unplug: "Detached", the block disappears. Copy the real values into `COMPATIBILITY.md` (they are the first verified vLinker IDs).
 - **T14** Press "Request USB permission": deny once (status "Permission denied"), then grant (status "Permission granted", button disabled). Granting must not make the adapter's LEDs show traffic: nothing is opened or sent.
-- **T15** "Export redacted report…": the preview shows the exact text; it contains "Serial number: not read (privacy)" and "No serial port was opened". Save it and attach it to the COMPATIBILITY evidence.
+- **T15** "Export redacted report…": the preview shows the exact text; it contains "Serial number: not read (privacy)" and "Serial session: no serial port has been opened since the app started" (before any USB Connect). Save it and attach it to the COMPATIBILITY evidence.
 
 Useful logs: `adb logcat -s ExportChannel chromium` while testing exports.

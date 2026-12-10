@@ -24,6 +24,7 @@ import { ServiceScreen } from './screens/service.js';
 import { LoggerScreen } from './screens/logger.js';
 import { LoggerController } from './logger/controller.js';
 import { isAndroidShell, ANDROID_HIDDEN_SCREENS, ANDROID_TRANSPORTS } from './platform/android.js';
+import { AndroidUsbTransport } from './platform/android-usb.js';
 
 export const APP_VERSION = '2026-09-08.1';
 // set by build/build.mjs in the single-file build; identifies the exact code in logger exports
@@ -34,8 +35,10 @@ const settings = {
   set car(v) { localStorage.setItem('zoe.car', v); },
   get transport() {
     const t = localStorage.getItem('zoe.transport') || 'demo';
-    // Android app, Phase A: no vehicle transport exists yet, whatever was stored
-    return isAndroidShell && !ANDROID_TRANSPORTS.includes(t) ? 'demo' : t;
+    // Android app: only its own transports (Demo, read-only USB), whatever was stored;
+    // the Android USB transport is never used outside the app
+    if (isAndroidShell) return ANDROID_TRANSPORTS.includes(t) ? t : 'demo';
+    return t === 'androidusb' ? 'demo' : t;
   },
   set transport(v) { localStorage.setItem('zoe.transport', v); },
   get baud() { return parseInt(localStorage.getItem('zoe.baud') || '115200', 10); },
@@ -79,6 +82,8 @@ class SettingsScreen extends Screen {
       ['ws', 'Classic Bluetooth via PC bridge (WebSocket)', WsTransport.available, ''],
     ];
     if (isAndroidShell) {
+      options.splice(1, 0, ['androidusb', 'USB adapter via OTG (ELM327, read-only)', AndroidUsbTransport.available,
+        'this app build has no USB transport']);
       for (const o of options) {
         if (!ANDROID_TRANSPORTS.includes(o[0])) { o[2] = false; o[3] = 'not available in the Android app yet'; }
       }
@@ -109,9 +114,11 @@ class SettingsScreen extends Screen {
           } }, 'Detect car now'))),
       isAndroidShell ? section('Dongle',
         el('div', { class: 'toolbar' }, el('label', {}, 'Connection'), trSel),
+        el('div', { class: 'toolbar' }, el('label', {}, 'Serial baud rate'), baudSel),
         el('p', { class: 'hint' },
-          'Android app: only the Demo connection is available in this version. ' +
-          'USB adapters can be inspected (not opened) in the app menu → USB diagnostics.')) :
+          'Android app: Demo, or a USB ELM327 adapter (e.g. vLinker FS) via USB-C OTG. Every line sent to the ' +
+          'adapter passes a native read-only filter: only identification, passive monitoring and 21/22 read ' +
+          'requests. Adapter details and the filter counters: app menu → USB diagnostics.')) :
       section('Dongle',
         el('div', { class: 'toolbar' }, el('label', {}, 'Connection'), trSel),
         el('div', { class: 'toolbar' }, el('label', {}, 'Serial baud rate'), baudSel),
@@ -133,7 +140,7 @@ class SettingsScreen extends Screen {
         'Use at your own risk; never operate while driving.'),
         ...(isAndroidShell ? [el('p', { class: 'hint' },
           'Android app: read-only. Screens that can write to an ECU (DTC clear, Service, Backups, Pro, Expert) ' +
-          'are not included, and only the Demo connection is available in this version. ' +
+          'are not included, and every command to a USB adapter passes a native read-only filter. ' +
           'Licence and source: app menu → About.')] : [])),
     );
   }
@@ -227,7 +234,16 @@ class App {
       this.transport =
         kind === 'serial' ? new SerialTransport(settings.baud) :
         kind === 'ble' ? new BleTransport() :
-        kind === 'ws' ? new WsTransport(settings.wsUrl) : new DemoTransport();
+        kind === 'ws' ? new WsTransport(settings.wsUrl) :
+        kind === 'androidusb' ? new AndroidUsbTransport(settings.baud) : new DemoTransport();
+      if (this.transport instanceof AndroidUsbTransport) {
+        // adapter unplugged or the port failed: same handling as a Web Serial unplug
+        const t = this.transport;
+        t.onClose = reason => {
+          if (!this.connected || this.transport !== t) return;
+          this.disconnect().finally(() => this.setStatus(`USB adapter disconnected (${reason}) — plug it in and press Connect.`, 'warn'));
+        };
+      }
       if (this.transport instanceof DemoTransport) this.transport.db = this.db;
       this.setStatus('Connecting…');
       await this.transport.connect();

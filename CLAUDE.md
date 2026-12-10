@@ -25,7 +25,7 @@ Read the relevant files directly; this map only says where things are. Keep it u
 - Docs: `docs/logger-analysis/` (parameter inventory, polling and logger architecture, Phase 1/2 implementation notes), `docs/ANDROID_PHASES_BCD.md` (later phases, reference only).
 - Not part of the app: `tools/` (DDT finder, SPP bridge helper), `screenshots/`.
 - Android integration in the web app: `js/platform/android.js` (shell detection, hidden write screens, Demo-only transport, export protocol); hooks in `js/main.js` and `js/screens/logger.js`. Tests: `test/android-shell.test.mjs`, `test/browser/android.browser.mjs` (simulated shell, not a device test).
-- Android app: `android/` (`README.md` build + T01-T15 steps, `COMPATIBILITY.md`, `BASELINE.md`). Kotlin in `android/app/src/main/java/io/github/wsedfdee/zoeweblogger/`: `MainActivity.kt`, `web/` (origin + URL policy), `export/` (SAF export channel), `usb/` (USB Diagnostics), `serial/` (Phase B: native read-only filter `ReadOnlyFilter.kt`). Shared read-only vectors: `test/fixtures/readonly-filter-vectors.json` (Node: `test/readonly-filter-vectors.test.mjs`, JVM: `ReadOnlyFilterTest.kt`). Web source is copied in at build time by the `copyWebAssets` Gradle task, never duplicated.
+- Android app: `android/` (`README.md` build + T01-T15 steps, `COMPATIBILITY.md`, `BASELINE.md`). Kotlin in `android/app/src/main/java/io/github/wsedfdee/zoeweblogger/`: `MainActivity.kt`, `web/` (origin + URL policy), `export/` (SAF export channel), `usb/` (USB Diagnostics), `serial/` (Phase B: native read-only filter `ReadOnlyFilter.kt`, `SerialSession.kt` (the only path to the port), `SerialBridge.kt` (`ZoeWebUsb` channel, USB open/close), `SerialProtocol.kt`). JS side of the USB transport: `js/platform/android-usb.js` (tests `test/android-usb.test.mjs`). Shared read-only vectors: `test/fixtures/readonly-filter-vectors.json` (Node: `test/readonly-filter-vectors.test.mjs`, JVM: `ReadOnlyFilterTest.kt`). Web source is copied in at build time by the `copyWebAssets` Gradle task, never duplicated.
 
 ## Android support
 - `minSdk 26` (Android 8.0). Prioritize performance and testing on Android 10 / API 29 and newer; Android 8-9 must pass core compatibility tests. Below Android 8 is unsupported.
@@ -96,6 +96,15 @@ Source requirements: `docs/ANDROID_PHASES_BCD.md`, Phase B. Device facts come on
   - T13 vLinker FS attach: VID/PID, interfaces/endpoints and driver candidate shown; detach updates the view
   - T14 USB permission grant and deny paths
   - T15 Redacted diagnostic export contains no USB serial number; zero serial/ECU bytes sent (confirm no port was opened)
+
+## Phase B test cases (owner, Xiaomi + vLinker FS; bench before car)
+  - B01 Bench (adapter on OTG, no car): Settings → Connection "USB adapter via OTG"; Connect asks for USB permission (first time) and ends "Connected — USB vLinker FS (FtdiSerialDriver) @ <baud> Bd"; USB Diagnostics shows the session OPEN, lines sent > 0, lines blocked 0
+  - B02 Permission denied on Connect: clear error, nothing opened, Demo still works
+  - B03 Unplug while connected: status "USB adapter disconnected (detached)"; USB Diagnostics shows the session closed (detached); plugging in and Connect works again
+  - B04 Car, ignition on: live dashboard values from the vehicle (source not demo), auto-detect picks the Zoe Ph1 database
+  - B05 Data Logger in the car (driving/battery profile): start/pause/stop, export CSV/JSONL with `source` vehicle, `containsVehicleData: true`, no read-only rejections in USB Diagnostics
+  - B06 Link loss during a vehicle recording (unplug): recording PAUSED, Resume needs reconnect and explicit confirmation, recording marked INCOMPLETE with the loss time
+  - B07 Redacted USB report during/after a session: serial session block (state, lines sent, lines blocked), still no USB serial number
 
 ## Phase A completion gate
 - APK builds and installs; offline bundled ZoeWeb and Demo mode work.
