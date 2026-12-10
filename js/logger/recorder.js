@@ -152,7 +152,8 @@ export class Recorder {
     if (ev.type === 'pause' && LINK_LOSS.has(ev.reason)) {
       g.linkLosses++;
       if (g.linkLossAt.length < 50) g.linkLossAt.push({ t: ev.t, reason: ev.reason });
-    } else if (ev.type === 'host_gap') {
+    } else if (ev.type === 'host_gap' && (ev.state === undefined || ev.state === 'running')) {
+      // a gap while paused acquires nothing either way — not a data gap
       g.hostGaps++;
       g.hostGapMs += Number.isFinite(ev.gapMs) ? ev.gapMs : 0;
     }

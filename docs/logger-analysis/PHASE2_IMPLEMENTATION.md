@@ -227,3 +227,15 @@ Five JSONL exports were checked: two driving, one charging and two battery logs 
   - Node: an unplug test double whose writes reject with `UnknownError` (the field case); it fails on the old `session.js`. Also NO DATA keeps a recording running, host gaps make it incomplete, and the profile change is covered.
   - Browser: a fake Web Serial port driven through the real `SerialTransport` and `Elm327`, both **with** the Chrome `disconnect` event and with write failures only. Each test covers pause, reconnect, dismissing and then accepting the confirmation, and an `INCOMPLETE` export.
   - Real hardware re-test: pending (repeat the unplug on the laptop).
+
+### 6.1 Second field review (unplug re-test, build `b49039a`)
+
+Both unplugs were detected through the Chrome `disconnect` event. The recordings paused with no rows while unplugged, resumed only after confirmation, and were exported as `INCOMPLETE`. Two minor issues were fixed:
+
+| # | Field evidence | Fix |
+|---|---|---|
+| 1 | A `host_gap` of 12.2 s (`hidden: false`) was counted while the recording was **paused**. The blocking Resume `confirm()` dialog stalled the timers; no data was lost, but the gap appeared in `incompleteReasons` and as a warning. | `host_gap` now carries `state`. Only a gap while `running` warns and counts in `meta.gaps` (marks incomplete). A gap while paused is logged for information only. |
+| 2 | 3× `resume_refused transport_not_initialized`: "Resume (confirm)" was pressed before Connect, so the dialog was shown and then the resume failed. | Resume is disabled while a vehicle resume needs confirmation and the link is not back (tooltip "Reconnect first, then confirm"). The click handler checks this too, without the dialog. |
+
+- **Tests:** a Node test for a paused vs a running timer gap through the controller, a recorder test for a paused `host_gap`, and a browser test asserting Resume is disabled until reconnect and that no `resume_refused` is exported.
+- **Real hardware re-test of these two:** pending.

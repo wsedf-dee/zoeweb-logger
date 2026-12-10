@@ -281,10 +281,13 @@ async function confirmResumeAndStop(page, pausedRe) {
   const frozen = await stat(page, 'samples');
   await page.waitForTimeout(1500);
   assert.equal(await stat(page, 'samples'), frozen, 'nothing recorded while unplugged');
+  // field log 2026-12-10: Resume before Connect showed the dialog, then failed — now disabled
+  assert.equal(await page.$eval('#lg-resume', b => b.disabled), true, 'Resume disabled until reconnected');
+  assert.match(await page.$eval('#lg-resume', b => b.title), /Reconnect first/);
   // plug back in + Connect: must stay paused until the user confirms
   await page.click('#connect-btn');
   await page.waitForFunction(() => document.getElementById('status-text').textContent.startsWith('Connected'), null, { timeout: 20000 });
-  await page.waitForFunction(() => /Resume \(confirm\)/.test(document.getElementById('lg-resume').textContent), null, { timeout: 5000 });
+  await page.waitForFunction(() => { const b = document.getElementById('lg-resume'); return /Resume \(confirm\)/.test(b.textContent) && !b.disabled; }, null, { timeout: 5000 });
   await page.waitForTimeout(1500);
   assert.match(await stat(page, 'state'), /Paused/, 'vehicle recording does not resume by itself');
   page.once('dialog', d => d.dismiss());
@@ -300,6 +303,7 @@ async function confirmResumeAndStop(page, pausedRe) {
   assert.match(jl.name, /^zoeweb-driving-INCOMPLETE-/);
   const recs = jl.text.trim().split('\n').map(l => JSON.parse(l));
   assert.equal(recs[0].storage.gaps.linkLosses, 1);
+  assert.ok(!recs.some(r => r.record === 'event' && r.type === 'resume_refused'), 'no refused resume');
   assert.ok(recs[0].storage.incompleteReasons.some(r => /vehicle link lost 1×/.test(r)));
   assert.ok(recs.filter(r => r.record === 'sample').every(r => r.source === 'vehicle'));
   return recs;

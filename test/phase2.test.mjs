@@ -461,6 +461,39 @@ test('browser gaps (host_gap) make a recording INCOMPLETE with the total gap tim
   assert.ok(meta.incompleteReasons.some(x => /2× \(70 s in total\)/.test(x)));
 });
 
+test('host_gap while PAUSED (e.g. a blocking confirm dialog) is logged but not counted as a data gap', async () => {
+  const backend = new MemoryBackend();
+  const r = new Recorder({ backend, locks: null, flushMs: 1e6 });
+  const s = { id: 'hgp', profileId: 'driving', appVersion: 't', db: { carKey: 'ZOE' }, stopReason: 'user', stoppedAt: Date.now(),
+    resolved: { profile: { label: 'Driving' }, intervals: {}, entries: [] }, dataLoss: () => ({ complete: true }), manifest: () => ({}), logEvent() {} };
+  await r.begin(s);
+  r.sink.event({ seq: 1, t: Date.now(), tMono: 1, type: 'host_gap', gapMs: 12206, state: 'paused' });
+  const meta = await r.finish();
+  assert.equal(meta.status, STATUS.COMPLETE);
+  assert.equal(meta.gaps.hostGaps, 0);
+});
+
+test('controller: a timer gap while paused raises no warning; while running it does', { timeout: 30000 }, async () => {
+  const { app, poller } = await demoApp();
+  const ctl = ctlFor(app, new MemoryBackend(), { gapMs: 5000 });
+  await ctl.start('driving');
+  const s = ctl.session;
+  ctl.pause();
+  const warnsBefore = ctl.warnings.length;
+  ctl._lastTick = Date.now() - 20000; ctl._tick();
+  const ev = s.events.toArray().filter(e => e.type === 'host_gap');
+  assert.equal(ev.length, 1); assert.equal(ev[0].state, 'paused');
+  assert.equal(ctl.warnings.length, warnsBefore, 'no warning while paused');
+  await ctl.resume();
+  ctl._lastTick = Date.now() - 20000; ctl._tick();
+  assert.equal(s.events.toArray().filter(e => e.type === 'host_gap').at(-1).state, 'running');
+  assert.ok(ctl.warnings.some(w => /did not run the logger/.test(w.text)));
+  const meta = await ctl.stop();
+  assert.equal(meta.gaps.hostGaps, 1);
+  assert.equal(meta.status, STATUS.INCOMPLETE);
+  await poller.stop();
+});
+
 test('charging profile: BCB mains phase voltages (raw constant 32000 on the ZE40) are not polled', async () => {
   const { resolveProfile } = await import('../js/logger/profiles.js');
   const r = resolveProfile('charging', await loadDb('ZOE'));

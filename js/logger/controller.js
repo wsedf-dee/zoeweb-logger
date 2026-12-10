@@ -9,7 +9,8 @@
  * Browser realities handled here (we never assume polling continues while
  * the page is hidden or the machine sleeps):
  *  - visibilitychange → 'host_hidden' / 'host_visible' events + a flush;
- *  - timer gaps (tab throttled, device suspended) → 'host_gap' event + warning;
+ *  - timer gaps (tab throttled, device suspended) → 'host_gap' event; a warning
+ *    (and an incomplete mark) only for gaps while RUNNING;
  *  - pagehide → best-effort flush; the next start marks the recording
  *    'interrupted' if it never reached Stop;
  *  - screen wake lock while recording (where supported);
@@ -268,8 +269,12 @@ export class LoggerController {
     const late = now - this._lastTick - this.tickMs;
     this._lastTick = now;
     if (late > this.gapMs && s.state !== 'stopped') {
-      s.logEvent('host_gap', { gapMs: late + this.tickMs, hidden: this.env.document?.visibilityState === 'hidden' });
-      this._warn(`The browser did not run the logger for ${Math.round((late + this.tickMs) / 1000)} s (tab in background, throttled or computer asleep) — no data was acquired in that gap.`);
+      // Only a gap while RUNNING loses data. While paused nothing is polled anyway
+      // (e.g. a blocking confirm() dialog stalls timers) — log it for information,
+      // flagged with the state, but do not warn and do not mark the recording incomplete.
+      const running = s.state === 'running';
+      s.logEvent('host_gap', { gapMs: late + this.tickMs, hidden: this.env.document?.visibilityState === 'hidden', state: s.state });
+      if (running) this._warn(`The browser did not run the logger for ${Math.round((late + this.tickMs) / 1000)} s (tab in background, throttled or computer asleep) — no data was acquired in that gap.`);
     }
     if (s.state === 'stopped') { this._finalize(); return; }
     if (s.state === 'paused' && this._reconnectReady()) {
