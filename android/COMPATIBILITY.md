@@ -26,14 +26,14 @@ Builds: `0.1.0-phase-a` (versionCode 1, tested 2026-12-10) and `0.1.1-phase-a` (
 
 Columns: **Xiaomi** = Xiaomi 14T Pro, Xiaomi HyperOS 3.0.307.0.WNNEUXM.C07,
 Android 16 (API 36, build BP2A.250605.031.A3, security patch 2026-10-01),
-physical, priority gate; WebView version not yet recorded; tested build
-`0.1.0-phase-a` (`d15a630-dirty-android`), owner, 2026-12-10;
+physical, priority gate; WebView version not yet recorded; tested builds
+`0.1.0-phase-a` (`d15a630-dirty-android`) and `0.1.1-phase-a` (`d1d4240-android`), owner, 2026-12-10;
 **E29** / **E26** = API 29 / API 26 emulators (priority gates); others as available.
 
 | Case | Xiaomi (phys.) | E26 | E28 | E29 | E30 | E31/32 | E33 | E34 | E35 | E36 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | T01 clean install + launch | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T02 update install keeps data | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T02 update install keeps data | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T03 offline launch (airplane mode) | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T04 Demo live values, labeled demo | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T05 Logger start/pause/stop (Demo) | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
@@ -43,7 +43,7 @@ physical, priority gate; WebView version not yet recorded; tested build
 | T09 JSONL export via SAF, opens | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T10 external links → browser | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T11 write screens hidden | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T12 USB view, nothing attached | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T12 USB view, nothing attached | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T13 vLinker FS attach/detach | NOT TESTED | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
 | T14 USB permission grant/deny | NOT TESTED | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
 | T15 redacted report, no port opened | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
@@ -76,9 +76,9 @@ WebView version not recorded yet (shown in the USB report, T15).
 | T10 external links → browser | PASS | CanZE link opened in the external browser |
 | T11 write screens hidden | PASS | DTC, Service, Backups, Pro, Expert hidden; only Demo connection selectable |
 | About / GPL-3.0 / source link | PASS | GPL-3.0 licence and source link shown |
-| T02 update install keeps data | NOT TESTED | not in the report |
+| T02 update install keeps data | NOT TESTED | not in the first report; PASS in the second run below |
 | T06 history survives rotation | PASS (partial) | landscape screenshot shows the same 4 recordings as portrait; an explicit before/after rotation and dark-mode toggle were not reported |
-| T12–T15 USB diagnostics / vLinker | NOT TESTED | not in the report; vLinker FS remains UNVERIFIED |
+| T12–T15 USB diagnostics / vLinker | NOT TESTED | not in the first report (T12 PASS in the second run below); vLinker FS remains UNVERIFIED |
 
 ### Evidence received 2026-12-10 (exports + screenshots)
 
@@ -111,6 +111,29 @@ Findings to follow up (not Phase A failures):
   `build.version` in exports identifies the exact code.
 - Cosmetic: Settings still shows Web Serial / PC-bridge controls and hints that do
   nothing on Android; the native toolbar is an otherwise empty bar holding only ⋮.
+
+## Owner report 2026-12-10 (second run) — `0.1.1-phase-a`, Xiaomi 14T Pro
+
+Build `0.1.1-phase-a` (versionCode 2), built from clean commit `d1d4240`,
+APK SHA-256 `3468f88fda1260a2659585f038f78ba016fd35c7205892eef883c496d7a86a66`.
+Evidence: 9 screenshots and one JSONL export shared in the session chat (not committed).
+
+| Case | Result | Evidence |
+|---|---|---|
+| T02 update install keeps data | PASS | 0.1.1 installed over 0.1.0 (Play Protect and Xiaomi security scan passed); the 4 earlier recordings are still in the history, portrait and landscape |
+| T12 USB view, nothing attached | PASS | USB diagnostics shows "No USB devices attached." |
+| T11 write screens hidden | PASS | sidebar without DTC/Service/Backups/Pro/Expert; footer `v2026-09-08.1 (d1d4240-android)` |
+| Fixes from the first run | PASS | toolbar shows "ZoeWeb Logger · read-only · Demo only"; Settings shows only the Demo connection plus the Android hint |
+| Export from clean build | PASS | `zoeweb-driving-DEMO-20261210T074748Z.jsonl`: `build.version` `d1d4240-android`, `platform` `android`, status complete, 170 committed = 170 exported, `seq` contiguous, all `quality: ok`, source `demo`, events start/stop, no warnings, no storage errors |
+| "Request persistent storage" | FAIL (known limitation) | after the button the storage line stays `persistent: no (may be evicted under disk pressure)`; each tap appends one more identical warning line (4 lines within 4 s) |
+
+Persistent storage finding: Android WebView answers `navigator.storage.persist()`
+with `false`, so the button cannot succeed in the app. The data still lives in
+the app's private WebView storage (not shared with other apps); it is deleted
+by uninstall or "Clear data". Whether WebView evicts this app's IndexedDB under
+disk pressure is **not verified**. Until Phase C (native authoritative store),
+exports are the backup. UI fix proposed: hide the button on Android, show an
+Android-specific storage note instead, and stop repeating the identical warning.
 
 ## Evidence log
 
