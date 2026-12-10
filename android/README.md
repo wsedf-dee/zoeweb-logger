@@ -1,0 +1,75 @@
+# ZoeWeb Logger — Android app (Phase A)
+
+The Android app shows the existing ZoeWeb web app (repository root) in a
+locked-down WebView, plus a native USB Diagnostics view. Rules and scope:
+`../CLAUDE.md`. Later phases: `../docs/ANDROID_PHASES_BCD.md`.
+
+**Phase A is read-only and offline.** It records only the simulated Demo car.
+It has no vehicle connection: no serial port is ever opened and no AT/ELM327/ECU
+command exists in the app. Physical vLinker FS support is **UNVERIFIED**.
+
+## What is in Phase A
+
+| Part | Where |
+|---|---|
+| WebView, fixed origin `https://appassets.androidplatform.net`, bundled assets | `MainActivity.kt`, `web/LocalWebViewClient.kt`, `web/LocalOrigin.kt` |
+| Navigation policy: local origin in-app, web links → external browser, other schemes blocked, no external sub-resources | `web/LocalOrigin.kt` (`UrlPolicy`) |
+| No `INTERNET` permission, no storage permission, no cloud backup of recordings | `AndroidManifest.xml`, `res/xml/data_extraction_rules.xml` |
+| Export-only JS→Kotlin channel (`ZoeWebAndroid`, origin-restricted `addWebMessageListener`) → SAF `ACTION_CREATE_DOCUMENT` | `export/ExportChannel.kt`, `export/ExportProtocol.kt`, web side `../js/platform/android.js` |
+| Web side on Android: write screens hidden (DTC, Service, Backups, Pro, Expert), Demo-only connection, no service worker | `../js/platform/android.js`, `../js/main.js` |
+| USB Diagnostics: real VID/PID, interfaces/endpoints, permission state, candidate `usb-serial-for-android` driver (probe only), attach/detach, opt-in redacted report | `usb/*` |
+| GPL-3.0 notice, source link, licences | `AboutActivity.kt`, `res/raw/third_party_notices.txt`, bundled `LICENSE` |
+
+If the device's Android System WebView is too old for `WEB_MESSAGE_LISTENER`
+(WebView < ~83), the app shows an "update WebView" message instead of loading:
+both the export channel and the hidden-write-screens rule depend on it.
+
+## Build
+
+Requirements: JDK 17+ (21 works), Android SDK with platform 36, internet access
+to Google Maven, Maven Central and JitPack.
+
+```bash
+cd android
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+```
+
+APK: `android/app/build/outputs/apk/debug/app-debug.apk`
+(application id `io.github.wsedfdee.zoeweblogger.debug`; debug-signed only, no production signing).
+
+The web app is copied into the APK by the `copyWebAssets` Gradle task from the
+repository root at build time (`index.html`, `manifest.webmanifest`, `LICENSE`,
+`css/`, `js/`, `assets/`, `icons/`; `sw.js` excluded). Do not commit copies.
+
+Web tests (from the repository root): `npm test`, `npm run test:browser`,
+`npm run test:standalone`.
+
+## Install on the phone
+
+1. Enable Developer options → USB debugging (on HyperOS also "Install via USB").
+2. `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`
+   (or copy the APK to the phone and open it; allow "install unknown apps").
+
+## Device test steps (T01–T15)
+
+Record every result with evidence in `COMPATIBILITY.md`. The app version and
+WebView version are shown in the USB report (step T15).
+
+- **T01** Uninstall any previous build. Install the APK, open "ZoeWeb Logger". The dashboard appears; the status line shows the ZOE database loaded.
+- **T02** Record something (T05), then install the same or a newer debug APK over it with `adb install -r`. Open the app: the recording is still in Data Logger → history.
+- **T03** Turn on airplane mode, force-stop and open the app. UI, car database and Demo work (the app has no network permission at all).
+- **T04** Press Connect (Settings → Connection is "Demo (simulated car)"). Dashboard values move; the Data Logger shows the DEMO banner and source `demo`.
+- **T05** Data Logger: choose a profile, Start, Pause, Resume, Stop. The recording appears in history as complete.
+- **T06** While the history is shown, rotate the phone (and toggle dark mode). The history is unchanged.
+- **T07** Force-stop the app (Settings → Apps → ZoeWeb Logger → Force stop), open it again: history unchanged. A recording running at force-stop must show as INTERRUPTED with its committed samples.
+- **T08** History → CSV. The system "save" picker opens with a `zoeweb-…-DEMO-….csv` name. Save to Downloads; open the file in a file manager / spreadsheet app. Also try Cancel: the app says "Export cancelled — nothing was saved".
+- **T09** Same with JSONL; the first line is the `manifest` record with a DEMO notice.
+- **T10** Menu (☰) → sidebar footer → "CanZE" link: opens in the browser, the app stays on its own page. The Android back button inside the app navigates screens, then leaves the app.
+- **T11** The sidebar has no DTC, Service, Backups, Pro or Expert entries; typing those as `#dtc` etc. is not possible in the app, and Settings → Connection offers only Demo. Settings → About says "Android app: read-only".
+- **T12** Toolbar overflow (⋮) → USB diagnostics with nothing attached: "No USB devices attached" (or "USB host not available").
+- **T13** Plug the vLinker FS via USB-C OTG while the USB view is open: status "Attached: 0x….:0x….", the device block shows VID:PID, interfaces/endpoints and the driver line ("candidate … — UNVERIFIED, not opened" or "no … driver matches"). Unplug: "Detached", the block disappears. Copy the real values into `COMPATIBILITY.md` (they are the first verified vLinker IDs).
+- **T14** Press "Request USB permission": deny once (status "Permission denied"), then grant (status "Permission granted", button disabled). Granting must not make the adapter's LEDs show traffic: nothing is opened or sent.
+- **T15** "Export redacted report…": the preview shows the exact text; it contains "Serial number: not read (privacy)" and "No serial port was opened". Save it and attach it to the COMPATIBILITY evidence.
+
+Useful logs: `adb logcat -s ExportChannel chromium` while testing exports.
