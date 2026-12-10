@@ -10,7 +10,7 @@ class UsbReportTest {
         deviceName = "/dev/bus/usb/001/002",
         vendorId = 0x1234, productId = 0xABCD,
         deviceClass = 0, deviceSubclass = 0, deviceProtocol = 0,
-        manufacturerName = "TestVendor", productName = "TestAdapter", usbVersion = "2.00",
+        manufacturerName = "TestVendor", productName = "TestAdapter", deviceRelease = "2.00",
         hasPermission = false,
         interfaces = listOf(
             UsbInterfaceSnapshot(

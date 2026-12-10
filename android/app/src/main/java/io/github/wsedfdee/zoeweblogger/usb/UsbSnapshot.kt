@@ -18,7 +18,7 @@ data class UsbDeviceSnapshot(
     val deviceProtocol: Int,
     val manufacturerName: String?,
     val productName: String?,
-    val usbVersion: String?,
+    val deviceRelease: String?,
     val hasPermission: Boolean,
     val interfaces: List<UsbInterfaceSnapshot>,
     val driver: DriverMatch,
@@ -95,7 +95,7 @@ object UsbReport {
         appendLine("VID:PID ${hex4(d.vendorId)}:${hex4(d.productId)}")
         appendLine("Manufacturer: ${d.manufacturerName ?: "—"}")
         appendLine("Product: ${d.productName ?: "—"}")
-        appendLine("USB version: ${d.usbVersion ?: "—"}")
+        appendLine("Device release (bcdDevice): ${d.deviceRelease ?: "—"}")
         appendLine("Device class: ${classLabel(d.deviceClass)} (sub ${hex2(d.deviceSubclass)}, proto ${hex2(d.deviceProtocol)})")
         appendLine("Device path: ${d.deviceName}")
         appendLine("Permission: ${if (d.hasPermission) "granted" else "not granted"}")

@@ -23,7 +23,7 @@ class UsbInspector(private val usbManager: UsbManager) {
         deviceProtocol = d.deviceProtocol,
         manufacturerName = safe { d.manufacturerName },
         productName = safe { d.productName },
-        usbVersion = safe { d.version },
+        deviceRelease = safe { d.version },
         hasPermission = safe { usbManager.hasPermission(d) } ?: false,
         interfaces = (0 until d.interfaceCount).map { i ->
             val intf = d.getInterface(i)

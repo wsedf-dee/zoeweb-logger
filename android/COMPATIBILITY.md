@@ -26,7 +26,7 @@ Builds: `0.1.0-phase-a` (versionCode 1, tested 2026-12-10) `0.1.1-phase-a` (vers
 
 Columns: **Xiaomi** = Xiaomi 14T Pro, Xiaomi HyperOS 3.0.307.0.WNNEUXM.C07,
 Android 16 (API 36, build BP2A.250605.031.A3, security patch 2026-10-01),
-physical, priority gate; WebView version not yet recorded; tested builds
+physical, priority gate; WebView `com.google.android.webview` 158.0.8127.92 (from the USB report); tested builds
 `0.1.0-phase-a` (`d15a630-dirty-android`), `0.1.1-phase-a` (`d1d4240-android`) and `0.1.2-phase-a` (`e0c873c-android`), owner, 2026-12-10;
 **E29** / **E26** = API 29 / API 26 emulators (priority gates); others as available.
 
@@ -44,16 +44,18 @@ physical, priority gate; WebView version not yet recorded; tested builds
 | T10 external links → browser | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T11 write screens hidden | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T12 USB view, nothing attached | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T13 vLinker FS attach/detach | NOT TESTED | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
-| T14 USB permission grant/deny | NOT TESTED | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
-| T15 redacted report, no port opened | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T13 vLinker FS attach/detach | PASS | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
+| T14 USB permission grant/deny | PASS | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
+| T15 redacted report, no port opened | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 
 T13/T14 need a physical USB device; on plain emulators they are SKIP unless USB
 passthrough is configured (then record it as such).
 
-vLinker FS: VID/PID, interfaces and driver match are **UNVERIFIED** until T13 is
-run on the Xiaomi. Do not copy IDs into this file from anywhere but the app's
-own USB Diagnostics view.
+vLinker FS: VID/PID, interfaces and the driver candidate were read on the Xiaomi
+by the app's own USB Diagnostics view (T13, 2026-12-10, below). Serial
+communication through the adapter (port open, ELM327) is **UNVERIFIED** until
+Phase B. Do not copy IDs into this file from anywhere but the app's own USB
+Diagnostics view.
 
 ## Owner report 2026-12-10 — Xiaomi 14T Pro (physical)
 
@@ -157,6 +159,34 @@ committed = exported, all samples `quality: ok`, no warnings, no storage errors.
 | T07 kill while recording | PASS | `…T103953Z`: status interrupted, 104 committed samples, last event `host_hidden`, nothing after the last batch |
 | Link loss during recording (Demo) | PASS | `…T104054Z` and `…T104153Z` (84 samples): `transport_disconnected` → pause; Resume while disconnected refused ("cannot resume: the ELM327 link is not initialised (reconnect first)", event `resume_refused`); after reconnect `auto_resume` (Demo only); status INCOMPLETE with the link-loss time in the notice |
 | Normal recording | PASS | `…T104521Z`: complete, 63 samples, start/stop |
+
+## Owner report 2026-12-10 (fourth run) — USB with vLinker FS, `0.1.2-phase-a`
+
+Xiaomi 14T Pro, physical, vLinker FS on USB-C OTG (not connected to the car).
+Evidence: 7 screenshots and two redacted reports (`zoeweb-usb-report.txt`, 15:26:03Z,
+permission not granted; `zoeweb-usb-report_1.txt`, 15:26:15Z, granted), shared in
+the session chat. The reports contain no personal data; the device data below is
+copied from them.
+
+Observed device (as reported by Android `UsbManager`, nothing opened):
+
+| Field | Value |
+|---|---|
+| VID:PID | `0x0403:0x6015` |
+| Manufacturer / product strings | `www.vgatemall.com` / `vLinker FS` |
+| Device release (bcdDevice) | `10.00` (shown as "USB version" in 0.1.2, label corrected afterwards: `UsbDevice.getVersion()` is the device release, not the USB spec version) |
+| Device class | per-interface |
+| Interfaces | 1: #0 alt 0, vendor specific (sub 0xFF, proto 0xFF) |
+| Endpoints | `0x81` IN bulk 64 B, `0x02` OUT bulk 64 B |
+| Driver candidate (usb-serial-for-android 3.12.0 probe) | `FtdiSerialDriver`, 1 port — probe table match only, port not opened |
+
+| Case | Result | Evidence |
+|---|---|---|
+| T13 attach/detach | PASS | attached: device data above shown; unplugged: status "Detached: 0x0403:0x6015", list "No USB devices attached." |
+| T14 permission deny | PASS | system dialog "A(z) ZoeWeb Logger hozzáférhet ehhez: vLinker FS?" → Mégse: "Permission denied: 0x0403:0x6015", Permission: not granted, button "Request USB permission" stays enabled |
+| T14 permission grant | PASS | → OK: "Permission granted: 0x0403:0x6015", Permission: granted, button "Permission granted" disabled |
+| T15 redacted report | PASS | preview dialog then SAF save; "Serial number: not read (privacy)"; no phone identifiers beyond the model number; WebView version recorded |
+| T15 no port opened / zero bytes sent | PASS (by design + code) | the report states no port was opened; the app code contains no `UsbManager.openDevice`, no serial port `open` and no USB write: the only write is the report file through SAF. Not measured with a USB analyser. |
 
 ## Evidence log
 
