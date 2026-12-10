@@ -45,6 +45,12 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = false
+        // shared read-only vectors, also checked by the Node tests (test/readonly-filter-vectors.test.mjs)
+        unitTests.all { test ->
+            val vectors = rootProject.file("../test/fixtures/readonly-filter-vectors.json")
+            test.inputs.file(vectors)
+            test.systemProperty("zoeweb.readonlyVectors", vectors.absolutePath)
+        }
     }
 }
 

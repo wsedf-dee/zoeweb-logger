@@ -1,0 +1,479 @@
+{
+  "_comment": "Shared read-only vectors. 'requests' are checked against js/logger/guard.js classifyRequest (Node) and the native ReadOnlyFilter.classifyRequest (JVM); 'lines' are ELM327 lines for the native ReadOnlyFilter.check (JVM only); 'driverLines' are generated from js/device/elm327.js (UPDATE_VECTORS=1 npm test) and must all be allowed natively.",
+  "version": 1,
+  "requests": [
+    {
+      "request": "2101",
+      "allowed": true,
+      "code": null
+    },
+    {
+      "request": "2141",
+      "allowed": true,
+      "code": null
+    },
+    {
+      "request": "223203",
+      "allowed": true,
+      "code": null
+    },
+    {
+      "request": "22f18a",
+      "allowed": true,
+      "code": null
+    },
+    {
+      "request": "229005",
+      "allowed": true,
+      "code": null
+    },
+    {
+      "request": "22F18A",
+      "allowed": true,
+      "code": null
+    },
+    {
+      "request": "21",
+      "allowed": false,
+      "code": "MALFORMED_REQUEST"
+    },
+    {
+      "request": "210",
+      "allowed": false,
+      "code": "MALFORMED_REQUEST"
+    },
+    {
+      "request": "21011",
+      "allowed": false,
+      "code": "MALFORMED_REQUEST"
+    },
+    {
+      "request": "2232",
+      "allowed": false,
+      "code": "MALFORMED_REQUEST"
+    },
+    {
+      "request": "22320301",
+      "allowed": false,
+      "code": "MALFORMED_REQUEST"
+    },
+    {
+      "request": "",
+      "allowed": false,
+      "code": "MALFORMED_REQUEST"
+    },
+    {
+      "request": "zz01",
+      "allowed": false,
+      "code": "MALFORMED_REQUEST"
+    },
+    {
+      "request": "2 1 0 1",
+      "allowed": false,
+      "code": "MALFORMED_REQUEST"
+    },
+    {
+      "request": "04",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "10c0",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "1003",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "1101",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "14ffffff",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "170000",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "1802ff00",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "190209",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "2701",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "280103",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "2e010110",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "2f300003",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "3001",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "3101ff00",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "3400",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "3500",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "3601",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "3700",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "3b0101",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "3d00",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "3e00",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "8502",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "request": "a0",
+      "allowed": false,
+      "code": "UNKNOWN_SERVICE"
+    },
+    {
+      "request": "2300",
+      "allowed": false,
+      "code": "UNKNOWN_SERVICE"
+    },
+    {
+      "request": "0902",
+      "allowed": false,
+      "code": "UNKNOWN_SERVICE"
+    },
+    {
+      "request": "999999",
+      "allowed": false,
+      "code": "PLACEHOLDER_REQUEST"
+    }
+  ],
+  "lines": [
+    {
+      "line": "",
+      "allowed": true,
+      "code": "EMPTY_LINE"
+    },
+    {
+      "line": "ati",
+      "allowed": true,
+      "code": "AT_ALLOWED"
+    },
+    {
+      "line": "AT RV",
+      "allowed": true,
+      "code": "AT_ALLOWED"
+    },
+    {
+      "line": "at@1",
+      "allowed": true,
+      "code": "AT_ALLOWED"
+    },
+    {
+      "line": "atdp",
+      "allowed": true,
+      "code": "AT_ALLOWED"
+    },
+    {
+      "line": "atma",
+      "allowed": true,
+      "code": "AT_ALLOWED"
+    },
+    {
+      "line": "atsh7e4",
+      "allowed": true,
+      "code": "AT_ALLOWED"
+    },
+    {
+      "line": "atsh dadbf1",
+      "allowed": true,
+      "code": "AT_ALLOWED"
+    },
+    {
+      "line": "atcra18daf1db",
+      "allowed": true,
+      "code": "AT_ALLOWED"
+    },
+    {
+      "line": "atfcsd300000",
+      "allowed": true,
+      "code": "AT_ALLOWED"
+    },
+    {
+      "line": "03223203",
+      "allowed": true,
+      "code": "READ_REQUEST"
+    },
+    {
+      "line": "02 21 01",
+      "allowed": true,
+      "code": "READ_REQUEST"
+    },
+    {
+      "line": "atz",
+      "allowed": false,
+      "code": "AT_NOT_ALLOWED"
+    },
+    {
+      "line": "atbrd23",
+      "allowed": false,
+      "code": "AT_NOT_ALLOWED"
+    },
+    {
+      "line": "atppffon",
+      "allowed": false,
+      "code": "AT_NOT_ALLOWED"
+    },
+    {
+      "line": "atpp0csv23",
+      "allowed": false,
+      "code": "AT_NOT_ALLOWED"
+    },
+    {
+      "line": "atsd0011",
+      "allowed": false,
+      "code": "AT_NOT_ALLOWED"
+    },
+    {
+      "line": "atcra7ex",
+      "allowed": false,
+      "code": "AT_NOT_ALLOWED"
+    },
+    {
+      "line": "atfcsd300101",
+      "allowed": false,
+      "code": "AT_NOT_ALLOWED"
+    },
+    {
+      "line": "atfcsm0",
+      "allowed": false,
+      "code": "AT_NOT_ALLOWED"
+    },
+    {
+      "line": "atsp0",
+      "allowed": false,
+      "code": "AT_NOT_ALLOWED"
+    },
+    {
+      "line": "atsh7e",
+      "allowed": false,
+      "code": "AT_NOT_ALLOWED"
+    },
+    {
+      "line": "atcsm0",
+      "allowed": false,
+      "code": "AT_NOT_ALLOWED"
+    },
+    {
+      "line": "atbi",
+      "allowed": false,
+      "code": "AT_NOT_ALLOWED"
+    },
+    {
+      "line": "0210c0",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "line": "023e00",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "line": "0414ffffff",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "line": "042e010110",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "line": "03999999",
+      "allowed": false,
+      "code": "PLACEHOLDER_REQUEST"
+    },
+    {
+      "line": "023101",
+      "allowed": false,
+      "code": "FORBIDDEN_SERVICE"
+    },
+    {
+      "line": "022300",
+      "allowed": false,
+      "code": "UNKNOWN_SERVICE"
+    },
+    {
+      "line": "04223203",
+      "allowed": false,
+      "code": "MALFORMED_LINE"
+    },
+    {
+      "line": "0222",
+      "allowed": false,
+      "code": "MALFORMED_LINE"
+    },
+    {
+      "line": "00",
+      "allowed": false,
+      "code": "MALFORMED_LINE"
+    },
+    {
+      "line": "1014223203ff",
+      "allowed": false,
+      "code": "MULTI_FRAME"
+    },
+    {
+      "line": "2101",
+      "allowed": false,
+      "code": "MULTI_FRAME"
+    },
+    {
+      "line": "300000",
+      "allowed": false,
+      "code": "MULTI_FRAME"
+    },
+    {
+      "line": "hello",
+      "allowed": false,
+      "code": "MALFORMED_LINE"
+    },
+    {
+      "line": "032e01",
+      "allowed": false,
+      "code": "MALFORMED_LINE"
+    },
+    {
+      "line": "ate0\nat",
+      "allowed": false,
+      "code": "MALFORMED_LINE"
+    },
+    {
+      "line": "0000000000000000000000000000000000000000",
+      "allowed": false,
+      "code": "LINE_TOO_LONG"
+    }
+  ],
+  "driverLines": [
+    "",
+    "022101",
+    "022103",
+    "022104",
+    "022107",
+    "022141",
+    "022142",
+    "022161",
+    "022162",
+    "022166",
+    "03222001",
+    "03222005",
+    "03222006",
+    "03223024",
+    "03223025",
+    "03223203",
+    "03223204",
+    "03223206",
+    "032233dd",
+    "032233de",
+    "03225017",
+    "03225026",
+    "0322503a",
+    "0322503b",
+    "0322504a",
+    "03225062",
+    "03225063",
+    "03229005",
+    "atal",
+    "atar",
+    "atcaf0",
+    "atcp18",
+    "atcra186",
+    "atcra18daf1db",
+    "atcra1f8",
+    "atcra427",
+    "atcra42e",
+    "atcra5d7",
+    "atcra654",
+    "atcra656",
+    "atcra65b",
+    "atcra793",
+    "atcra7bb",
+    "atcra7ec",
+    "atd",
+    "ate0",
+    "atfcsd300000",
+    "atfcsh18dadbf1",
+    "atfcsh77b",
+    "atfcsh792",
+    "atfcsh79b",
+    "atfcsh7e4",
+    "atfcsm1",
+    "ath0",
+    "atl0",
+    "atma",
+    "ats0",
+    "atsh792",
+    "atsh79b",
+    "atsh7e4",
+    "atshdadbf1",
+    "atsp6",
+    "atsp7",
+    "atws"
+  ]
+}
