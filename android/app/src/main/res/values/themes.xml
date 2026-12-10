@@ -8,4 +8,9 @@
         <item name="android:statusBarColor">@color/zoe_bg</item>
         <item name="android:navigationBarColor">@color/zoe_bg</item>
     </style>
+    <!-- compact status text in the native bar above the web app -->
+    <style name="TextAppearance.ZoeWeb.ToolbarStatus" parent="TextAppearance.AppCompat.Widget.ActionBar.Title">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/zoe_text</item>
+    </style>
 </resources>

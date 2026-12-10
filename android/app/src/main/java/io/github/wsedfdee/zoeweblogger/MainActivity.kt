@@ -36,7 +36,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         setSupportActionBar(findViewById<Toolbar>(R.id.toolbar))
-        supportActionBar?.setDisplayShowTitleEnabled(false)
+        // the bar carries the safety status (read-only, Demo only) and the app menu
+        supportActionBar?.setTitle(R.string.toolbar_status)
         Insets.applySystemBarPadding(findViewById(R.id.root))
 
         val container = findViewById<ViewGroup>(R.id.web_container)
