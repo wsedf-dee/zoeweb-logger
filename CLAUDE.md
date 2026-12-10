@@ -11,6 +11,19 @@
 - At the start of work, write a short baseline note (in the PR description or `android/BASELINE.md`): `main` commit, PR #1/#2 heads and state (open/merged), and the commit Phase A started from.
 - Do not merge, rebase, close, approve or push to `main` or other people's/phase branches. Review and merging stay with the owner. Do not deploy or publish automatically.
 
+## Code map (web app, as of `cf167b0`)
+Read the relevant files directly; this map only says where things are. Keep it updated when files move.
+- Entry and wiring: `index.html`, `js/main.js` (App, screen list, transport selection, `sw.js` registration at the end of the file), `sw.js`, `manifest.webmanifest`.
+- Device layer: `js/device/transport.js` (Web Serial, WebSocket/SPP bridge, BLE transports: the contract a Phase B native transport must match), `js/device/elm327.js` (ELM327 driver), `js/device/demo.js` (simulated Demo device).
+- Core engine: `js/core/poller.js` (request scheduler), `js/core/fields.js`, `js/core/sid.js`, `js/core/virtual.js` (field decoding), `js/core/ecus.js` (ECU registry, CanZE databases from `assets/`), `js/core/embedded.js` (inlined assets for the standalone build), `js/core/detect.js` (car detection), `js/core/uds.js` (DTC read/clear, sessions, raw requests), `js/core/ddt.js` + `js/core/unzip.js` (DDT4All engine, user-supplied files), `js/core/journal.js` (journaled ECU writes).
+- Logger (Phase 1/2): `js/logger/guard.js` (read-only guard), `session.js`, `profiles.js` (Zoe Ph1 / Q90 profiles), `controller.js` (one active recording per App), `recorder.js` + `storage.js` (IndexedDB persistence), `buffer.js`, `serialize.js`, `export.js` (CSV/JSONL chunks; the Android SAF export hooks in here), `index.js`. Screen: `js/screens/logger.js`.
+- Screens: `js/screens/screens.js` (dashboard/driving/battery/charging/... and base `Screen`), `alldata.js`. Write/intervention screens to hide or disable on Android: `dtc.js` (DTC clear), `service.js` (sessions, resets, IO control, routines), `pro.js` (raw console, sessions, routines, DTC-setting control), `expert.js` (DDT4All writes), `backups.js` (restore = write). UI toolkit: `js/ui/widgets.js`, styles in `css/`.
+- Build and CI: `build/build.mjs` → `dist/zoeweb.html` (standalone single file); `.github/workflows/release.yml` (build artifact), `pages.yml` (GitHub Pages).
+- Tests: `test/*.test.mjs` (Node, `npm test`), `test/browser/*.browser.mjs` (Playwright, `npm run test:browser`, `npm run test:standalone`), helpers in `test/helpers.mjs`.
+- Docs: `docs/logger-analysis/` (parameter inventory, polling and logger architecture, Phase 1/2 implementation notes), `docs/ANDROID_PHASES_BCD.md` (later phases, reference only).
+- Not part of the app: `tools/` (DDT finder, SPP bridge helper), `screenshots/`.
+- Android (Phase A, to be created): `android/` only; web source is copied in at build time, never duplicated.
+
 ## Android support
 - `minSdk 26` (Android 8.0). Prioritize performance and testing on Android 10 / API 29 and newer; Android 8-9 must pass core compatibility tests. Below Android 8 is unsupported.
 - Select current supported `compileSdk`/`targetSdk` independently of `minSdk`; use API-level guards and correct permission rules. Pin dependencies (including `usb-serial-for-android`) and check their minimum SDKs.
