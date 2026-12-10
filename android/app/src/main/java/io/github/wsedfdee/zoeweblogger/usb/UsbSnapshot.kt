@@ -68,7 +68,7 @@ object UsbReport {
             return@buildString
         }
         appendLine("Serial session: ${if (s.open) "OPEN" else "closed (${s.lastClose ?: "—"})"}, device ${s.device ?: "—"} @ ${s.baud ?: "—"} Bd")
-        appendLine("Lines sent: ${s.linesSent}; lines blocked by the read-only filter: ${s.linesRejected}")
+        appendLine("Since the app started: lines sent ${s.linesSent}; lines blocked by the read-only filter ${s.linesRejected}")
         s.lastRejection?.let { appendLine("Last blocked: $it") }
     }
 

@@ -60,7 +60,7 @@ session state, the number of lines sent and the number of lines blocked.
 
 - **B01** Plug the vLinker FS in via USB-C OTG. Settings → Connection → "USB adapter via OTG (ELM327, read-only)", baud 115200. Press Connect; the first time Android asks for USB access → OK. Expected: "Connected — USB vLinker FS (FtdiSerialDriver) @ 115200 Bd". Then ⋮ → USB diagnostics: "Serial session: OPEN …", lines sent > 0, lines blocked 0. (If Connect fails with no answer, try another baud rate and note which works.)
 - **B02** Unplug/replug, press Connect and choose "Mégse/Cancel" in the dialog: a clear permission error, nothing opened; switching to Demo still works.
-- **B03** While connected, unplug the adapter: status "USB adapter disconnected (detached)"; USB diagnostics shows "closed (detached)". Plug in, Connect again: works.
+- **B03** While connected, unplug the adapter: status "USB adapter disconnected (detached)"; USB diagnostics shows "closed (detached)" (from 0.2.1; 0.2.0 showed "error: USB get_status request failed"). Plug in, Connect again: works.
 - **B04** In the car, ignition on (not driving): Connect; auto-detect should report the Zoe Ph1 database; dashboard values come from the car. Note SOC/12 V against the car's own display.
 - **B05** Data Logger, profile Driving or Battery, Start → Pause → Resume → Stop. Export JSONL/CSV: `sources` = vehicle, `containsVehicleData: true`. USB diagnostics: lines blocked still 0 (if not, note the "Last blocked" line).
 - **B06** During a vehicle recording, unplug the adapter: recording PAUSED; Resume asks to reconnect and confirm; the recording ends INCOMPLETE with the loss time.

@@ -53,6 +53,7 @@ class SerialBridge(private val context: Context) {
     private var session: SerialSession? = null
     private var ioManager: SerialInputOutputManager? = null
     private var deviceId: Int? = null
+    private var failing: SerialSession? = null
     private var receiverRegistered = false
 
     private class Pending(val device: UsbDevice, val baud: Int)
@@ -61,6 +62,8 @@ class SerialBridge(private val context: Context) {
         const val JS_OBJECT_NAME = "ZoeWebUsb"
         private const val TAG = "SerialBridge"
         private const val ACTION_PERMISSION = "io.github.wsedfdee.zoeweblogger.SERIAL_USB_PERMISSION"
+        /** How long an I/O error waits for the DETACHED broadcast before it is reported as an error. */
+        private const val DETACH_GRACE_MS = 600L
     }
 
     private val receiver = object : BroadcastReceiver() {
@@ -172,7 +175,7 @@ class SerialBridge(private val context: Context) {
                             main.post { if (session === s) post(SerialProtocol.data(text)) }
                         }
                         override fun onRunError(e: Exception) {
-                            main.post { if (session === s) closeSession("error: ${e.message ?: e.javaClass.simpleName}", notify = true) }
+                            main.post { linkFailed(s, e) }
                         }
                     })
                     ioManager = mgr
@@ -197,10 +200,29 @@ class SerialBridge(private val context: Context) {
                 }
                 r.onFailure {
                     post(SerialProtocol.writeRejected(msg.id, "IO_ERROR", it.message ?: it.javaClass.simpleName))
-                    if (session === s) closeSession("error: ${it.message ?: it.javaClass.simpleName}", notify = true)
+                    linkFailed(s, it)
                 }
             }
         }
+    }
+
+    /**
+     * An unplug usually shows up first as a failed read or write ("USB get_status
+     * request failed"), a moment before ACTION_USB_DEVICE_DETACHED arrives. Wait
+     * briefly: if the adapter is gone the session closes as "detached", otherwise
+     * as an error. Runs on the main thread.
+     */
+    private fun linkFailed(s: SerialSession, e: Throwable) {
+        if (session !== s || failing === s) return
+        failing = s
+        val devId = deviceId
+        val why = "error: ${e.message ?: e.javaClass.simpleName}"
+        main.postDelayed({
+            if (failing === s) failing = null
+            if (session !== s) return@postDelayed
+            val attached = usbManager?.deviceList?.values?.any { it.deviceId == devId } ?: false
+            closeSession(if (attached) why else "detached", notify = true)
+        }, DETACH_GRACE_MS)
     }
 
     private fun closeSession(reason: String, notify: Boolean) {

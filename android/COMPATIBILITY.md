@@ -64,8 +64,8 @@ Physical only (needs the vLinker FS and the car); emulators SKIP.
 | Case | Xiaomi (phys.) |
 |---|---|
 | B01 bench connect, session counters | PASS (2026-12-10, 115200 Bd) |
-| B02 permission denied on Connect | NOT TESTED |
-| B03 unplug while connected, reconnect | NOT TESTED |
+| B02 permission denied on Connect | PASS (2026-12-10) |
+| B03 unplug while connected, reconnect | PASS with finding (0.2.0 reported the unplug as an I/O error, not "detached"; fixed in 0.2.1, re-test pending) |
 | B04 car: live values, auto-detect | NOT TESTED |
 | B05 Data Logger with vehicle data, export | NOT TESTED |
 | B06 link loss during vehicle recording | NOT TESTED |
@@ -90,7 +90,7 @@ redacted USB report (generated 2026-12-10T20:15:45Z), sent in the session chat.
   shows this only after `Elm327.init` received `OK` for every init command,
   so the adapter answered over the serial link at 115200 Bd. USB diagnostics
   showed "Serial session: OPEN, device 0x0403:0x6015 @ 115200 Bd" and
-  "Lines sent: 46; lines blocked by the read-only filter: 0".
+  "Lines sent: 46; lines blocked by the read-only filter: 0" (label of build 0.2.0).
 - **B07 PASS** for a report taken during an open session. The report has the
   serial session block (state, device, baud, lines sent/blocked). It contains
   no USB serial number ("not read (privacy)") and no phone identifiers. A
@@ -99,8 +99,24 @@ redacted USB report (generated 2026-12-10T20:15:45Z), sent in the session chat.
   setting (9600 and others) without pressing Connect. The four reports from
   that round correctly say no serial port was opened. Grant, deny and detach
   in USB diagnostics behaved as in T13/T14. That round is not a B01–B03 result.
-- Still NOT TESTED: B02 (deny on Connect), B03 (unplug while connected), other
-  baud rates on a real connection, and all car tests (B04–B06). No vehicle data
+- Same evening, 21:19–21:21 local time, 8 screenshots in time order:
+  - unplug during the 21:15 session;
+  - **B02 PASS:** Connect with permission refused gave "Connection failed: USB
+    permission denied for the adapter", nothing was opened, and Demo then
+    connected ("Connected — Demo (simulated Zoe)");
+  - reconnect at 115200 Bd: "Connected — USB vLinker FS (FtdiSerialDriver)";
+  - unplug again, diagnostics, plug in, connect once more: "Connected" again.
+- **B03 PASS, with a finding.** Every unplug closed the session, the app
+  returned to Connect, and Connect worked again after plugging back in.
+  The finding: status and diagnostics said "closed (error: USB get_status
+  request failed)" instead of "detached". The cause is that the read loop
+  fails a moment before Android delivers the DETACHED broadcast. 0.2.1 waits
+  600 ms after an I/O error; if the adapter is gone by then, the session closes
+  as "detached". The 0.2.1 re-test is pending.
+- The line counters are totals since the app started, not per session. The
+  diagnostics showed 92 after three sessions. 0.2.1 labels them that way.
+- Still NOT TESTED: other baud rates on a real connection, and all car tests
+  (B04–B06). No vehicle data
   has been read yet: the bench run had no car attached.
 
 ## Owner report 2026-12-10 — Xiaomi 14T Pro (physical)

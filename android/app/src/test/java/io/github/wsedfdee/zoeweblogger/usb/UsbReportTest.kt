@@ -48,4 +48,15 @@ class UsbReportTest {
         assertTrue(UsbReport.driverLabel(DriverMatch.None).contains("no usb-serial-for-android driver"))
         assertTrue(UsbReport.driverLabel(DriverMatch.Error("boom")).contains("boom"))
     }
+
+    @Test fun serialStatusAfterSessions() {
+        val t = UsbReport.serialStatus(
+            io.github.wsedfdee.zoeweblogger.serial.SerialStatus.Snapshot(
+                open = false, device = "0x1234:0xABCD", baud = 115200,
+                linesSent = 92, linesRejected = 0, lastClose = "detached",
+            ),
+        )
+        assertTrue(t.contains("closed (detached), device 0x1234:0xABCD @ 115200 Bd"))
+        assertTrue(t.contains("Since the app started: lines sent 92; lines blocked by the read-only filter 0"))
+    }
 }
