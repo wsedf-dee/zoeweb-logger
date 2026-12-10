@@ -6,10 +6,10 @@
 - Android code lives in `android/`; shared web source stays in place. The later B/C/D requirements are in `docs/ANDROID_PHASES_BCD.md` and are **out of scope now**. Do not implement speculative scaffolding for them.
 
 ## Branch and baseline
-- Baseline: commit `8f62772` (head of `claude/logger-phase2-ui-storage`, PR #2, which contains Phase 1 / PR #1). Never base Android work on `main`: at the time of writing `main` (`eb8bc28`) contains neither Phase 1 nor Phase 2.
-- Working branch: the branch the session is allowed to push to (for example `claude/<session-name>` in a cloud session), or `feature/android-phase-a` when working locally with push rights. Either is acceptable; the requirement is that it starts from, or merges, `8f62772` and contains only Phase A changes on top.
+- Baseline: `main` at commit `cf167b0` (2026-12-10). PR #1 (Phase 1, merge `cda37fb`) and PR #2 (Phase 2 incl. later field-review fixes up to `943d28b`, merge `cf167b0`) are merged into `main`. The earlier baseline `8f62772` is superseded; do not base work on it.
+- Working branch: the branch the session is allowed to push to (for example `claude/<session-name>` in a cloud session), or `feature/android-phase-a` when working locally with push rights. Either is acceptable; the requirement is that it starts from, or merges, `cf167b0` (or a later reviewed `main`) and contains only Phase A changes on top.
 - At the start of work, write a short baseline note (in the PR description or `android/BASELINE.md`): `main` commit, PR #1/#2 heads and state (open/merged), and the commit Phase A started from.
-- Do not merge, rebase, close, approve or push to PR #1/#2 or `main`. Review and merging stay with the owner. Do not deploy or publish automatically.
+- Do not merge, rebase, close, approve or push to `main` or other people's/phase branches. Review and merging stay with the owner. Do not deploy or publish automatically.
 
 ## Android support
 - `minSdk 26` (Android 8.0). Prioritize performance and testing on Android 10 / API 29 and newer; Android 8-9 must pass core compatibility tests. Below Android 8 is unsupported.
