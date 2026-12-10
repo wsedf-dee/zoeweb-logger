@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadDb, waitFor, sleep, FakeLocks } from './helpers.mjs';
 import { Poller } from '../js/core/poller.js';
-import { Elm327 } from '../js/device/elm327.js';
+import { Elm327, ElmError } from '../js/device/elm327.js';
 import { DemoTransport } from '../js/device/demo.js';
 import { SerialTransport } from '../js/device/transport.js';
 import { LoggerSession } from '../js/logger/session.js';
@@ -28,7 +28,11 @@ class UsbLikeTransport extends SerialTransport {
   get info() { return 'USB serial (test double)'; }
   async connect() {}
   async disconnect() {}
-  write(str) { return this.sim.write(str); }
+  /** unplugged = true behaves like the field log of a pulled USB plug on Windows Chrome. */
+  write(str) {
+    if (this.unplugged) return Promise.reject(new DOMException('An unknown system error has occurred.', 'UnknownError'));
+    return this.sim.write(str);
+  }
 }
 
 async function demoApp({ usb = false } = {}) {
@@ -311,7 +315,10 @@ test('controller lifecycle: pause/resume, USB disconnect → auto-resume on reco
 
   const meta = await ctl.stop();
   await poller.stop();
-  assert.equal(meta.status, STATUS.COMPLETE, JSON.stringify(meta.incompleteReasons));
+  // the link was lost once: the recording has a gap, so it is not complete
+  assert.equal(meta.status, STATUS.INCOMPLETE);
+  assert.equal(meta.gaps.linkLosses, 1);
+  assert.ok(meta.incompleteReasons.some(r => /vehicle link lost 1× .*transport_disconnected/.test(r)), JSON.stringify(meta.incompleteReasons));
   assert.ok(readOnly(sent));
   assert.equal(ctl.status().state, 'idle');
   ctl.dispose();
@@ -370,6 +377,129 @@ test('auto-resume policy is configurable: demo can be switched off, vehicle can 
     if (!expectAuto) ctl.resume();
     await ctl.stop(); await poller.stop(); ctl.dispose();
   }
+});
+
+test('USB unplugged (field case): write fails with DOMException → pause at once, no error stream, reconnect + confirm, INCOMPLETE', { timeout: 40000 }, async () => {
+  const { app, poller, transport, sent } = await demoApp({ usb: true });
+  const backend = new MemoryBackend();
+  const build = { version: 'test123', date: '2026-12-09', standalone: true };
+  const ctl = ctlFor(app, backend, { build });
+  const session = await ctl.start('driving', { intervals: { fast: 300 } });
+  await waitFor(() => session.samples.total > 20, 10000);
+  const errorsBefore = session.samples.toArray().filter(r => r.quality === 'error').length;
+
+  // pull the plug: the app is NOT told (no disconnect event) — exactly the 18:39 log
+  transport.unplugged = true;
+  await waitFor(() => session.state === 'paused', 3000);
+  assert.equal(ctl.status().pauseReason, 'transport_failure');
+  const ev = session.events.toArray().find(e => e.type === 'transport_failure');
+  assert.equal(ev.name, 'UnknownError');
+  assert.match(ev.error, /unknown system error/);
+  const errRows = session.samples.toArray().filter(r => r.quality === 'error').length - errorsBefore;
+  assert.ok(errRows <= 4, `only the failing request is recorded as error, got ${errRows} rows`);
+  const n = session.samples.total;
+  await sleep(600);
+  assert.equal(session.samples.total, n, 'nothing recorded against the dead port');
+  assert.ok(ctl.warnings.some(w => /Vehicle connection lost \(transport failure\)/.test(w.text)));
+
+  // still the dead ELM instance: resume refused even with confirmation
+  assert.equal(ctl.status().reconnectReady, false);
+  assert.throws(() => ctl.resume({ confirmReconnect: true }), /reconnect first/);
+  assert.equal(session.state, 'paused');
+
+  // plug back in and reconnect (new Elm327), then confirm
+  transport.unplugged = false;
+  await app.reconnect();
+  await waitFor(() => ctl.status().reconnectReady, 3000);
+  await sleep(200);
+  assert.equal(session.state, 'paused', 'vehicle: no automatic resume');
+  ctl.resume({ confirmReconnect: true });
+  await waitFor(() => session.samples.total > n + 10, 10000);
+
+  const meta = await ctl.stop();
+  await poller.stop();
+  assert.equal(meta.status, STATUS.INCOMPLETE);
+  assert.equal(meta.gaps.linkLosses, 1);
+  assert.ok(meta.incompleteReasons.some(r => /vehicle link lost 1× .*transport_failure/.test(r)));
+  assert.deepEqual(meta.build, build);
+  const man = JSON.parse((await exportJsonl(backend, session.id)).chunks[0]);
+  assert.deepEqual(man.build, build);
+  assert.equal(man.storage.gaps.linkLosses, 1);
+  assert.match((await exportStored(backend, session.id, 'csv')).fileName, /^zoeweb-driving-INCOMPLETE-/);
+  const types = session.events.toArray().map(e => e.type);
+  for (const t of ['transport_failure', 'pause', 'reconnect_awaiting_confirmation', 'resume_confirmed']) assert.ok(types.includes(t), t);
+  assert.ok(readOnly(sent));
+  ctl.dispose();
+});
+
+test('ECU not answering (ElmError, e.g. NO DATA) is not a link failure: recording keeps running', { timeout: 20000 }, async () => {
+  const db = await loadDb('ZOE');
+  const elm = { initialized: true, transport: null,
+    requestIsoTp: async () => { await sleep(2); throw new ElmError('NO DATA'); },
+    requestFreeFrame: async () => { await sleep(2); throw new ElmError('NO DATA'); } };
+  const poller = new Poller(db, elm);
+  const session = new LoggerSession({ poller, db, profile: 'driving', source: 'simulated', watchdogMs: 0 });
+  session.start(); poller.start();
+  await waitFor(() => session.samples.toArray().filter(r => r.quality === 'error').length >= 10, 10000);
+  assert.equal(session.state, 'running');
+  assert.ok(!session.events.toArray().some(e => e.type === 'transport_failure'));
+  await poller.stop(); session.stop();
+});
+
+test('browser gaps (host_gap) make a recording INCOMPLETE with the total gap time', async () => {
+  const backend = new MemoryBackend();
+  const r = new Recorder({ backend, locks: null, flushMs: 1e6 });
+  const s = { id: 'hg', profileId: 'charging', appVersion: 't', db: { carKey: 'ZOE' }, stopReason: 'user', stoppedAt: Date.now(),
+    resolved: { profile: { label: 'Charging' }, intervals: {}, entries: [] }, dataLoss: () => ({ complete: true }), manifest: () => ({}), logEvent() {} };
+  await r.begin(s);
+  r.sink.event({ seq: 1, t: Date.now(), tMono: 1, type: 'host_gap', gapMs: 61000 });
+  r.sink.event({ seq: 2, t: Date.now(), tMono: 2, type: 'host_gap', gapMs: 9000 });
+  r.sink.event({ seq: 3, t: Date.now(), tMono: 3, type: 'pause', reason: 'user' }); // user pause is not a gap
+  const meta = await r.finish();
+  assert.equal(meta.status, STATUS.INCOMPLETE);
+  assert.deepEqual(meta.gaps, { linkLosses: 0, linkLossAt: [], hostGaps: 2, hostGapMs: 70000 });
+  assert.ok(meta.incompleteReasons.some(x => /2× \(70 s in total\)/.test(x)));
+});
+
+test('host_gap while PAUSED (e.g. a blocking confirm dialog) is logged but not counted as a data gap', async () => {
+  const backend = new MemoryBackend();
+  const r = new Recorder({ backend, locks: null, flushMs: 1e6 });
+  const s = { id: 'hgp', profileId: 'driving', appVersion: 't', db: { carKey: 'ZOE' }, stopReason: 'user', stoppedAt: Date.now(),
+    resolved: { profile: { label: 'Driving' }, intervals: {}, entries: [] }, dataLoss: () => ({ complete: true }), manifest: () => ({}), logEvent() {} };
+  await r.begin(s);
+  r.sink.event({ seq: 1, t: Date.now(), tMono: 1, type: 'host_gap', gapMs: 12206, state: 'paused' });
+  const meta = await r.finish();
+  assert.equal(meta.status, STATUS.COMPLETE);
+  assert.equal(meta.gaps.hostGaps, 0);
+});
+
+test('controller: a timer gap while paused raises no warning; while running it does', { timeout: 30000 }, async () => {
+  const { app, poller } = await demoApp();
+  const ctl = ctlFor(app, new MemoryBackend(), { gapMs: 5000 });
+  await ctl.start('driving');
+  const s = ctl.session;
+  ctl.pause();
+  const warnsBefore = ctl.warnings.length;
+  ctl._lastTick = Date.now() - 20000; ctl._tick();
+  const ev = s.events.toArray().filter(e => e.type === 'host_gap');
+  assert.equal(ev.length, 1); assert.equal(ev[0].state, 'paused');
+  assert.equal(ctl.warnings.length, warnsBefore, 'no warning while paused');
+  await ctl.resume();
+  ctl._lastTick = Date.now() - 20000; ctl._tick();
+  assert.equal(s.events.toArray().filter(e => e.type === 'host_gap').at(-1).state, 'running');
+  assert.ok(ctl.warnings.some(w => /did not run the logger/.test(w.text)));
+  const meta = await ctl.stop();
+  assert.equal(meta.gaps.hostGaps, 1);
+  assert.equal(meta.status, STATUS.INCOMPLETE);
+  await poller.stop();
+});
+
+test('charging profile: BCB mains phase voltages (raw constant 32000 on the ZE40) are not polled', async () => {
+  const { resolveProfile } = await import('../js/logger/profiles.js');
+  const r = resolveProfile('charging', await loadDb('ZOE'));
+  for (const sid of ['793.62502c.24', '793.62502d.24', '793.62502e.24']) assert.ok(!r.entries.some(e => e.sid === sid), sid);
+  assert.equal(r.entries.length, 34);
+  assert.equal(r.jobs.size, 24);
 });
 
 test('database change while recording stops the session; recording is finalized INCOMPLETE', { timeout: 30000 }, async () => {

@@ -92,7 +92,7 @@ Service screen already use. A test asserts that each one resolves in
 | Profile | SIDs | Poller jobs | Default intervals (ms) |
 |---|---:|---:|---|
 | `driving` | 21 | 15 | fast 1000 · medium 10000 · slow 30000 · session 300000 |
-| `charging` | 37 | 27 | fast 2000 · medium 10000 · slow 30000 · session 300000 |
+| `charging` | 34 (37 until the Phase 2 field review) | 24 (27) | fast 2000 · medium 10000 · slow 30000 · session 300000 |
 | `battery` | 135 | 12 | medium 10000 · slow 30000 · session 300000 · **cells 30000** |
 
 - **Battery profile:** the 96 cell voltages (`7bb.6141.16…992` and `7bb.6142.16…544`, 1 mV) plus *sum of cells* and *pack voltage* from the same 2142 response. That's **2 requests per sweep**.

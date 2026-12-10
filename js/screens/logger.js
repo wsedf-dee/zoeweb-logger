@@ -73,7 +73,9 @@ export class LoggerScreen extends Screen {
     }) }, '⏺ Start');
     const pauseBtn = el('button', { class: 'btn', id: 'lg-pause', onclick: act(() => ctl.pause()) }, '❚❚ Pause');
     const resumeBtn = el('button', { class: 'btn', id: 'lg-resume', onclick: act(() => {
-      if (!ctl.status().resumeNeedsConfirm) return ctl.resume();
+      const st = ctl.status();
+      if (!st.resumeNeedsConfirm) return ctl.resume();
+      if (!st.reconnectReady) { say('Reconnect the adapter first (Connect), then confirm Resume.', true); return undefined; }
       // real vehicle after a lost connection: never resume without an explicit yes
       if (!confirm('The vehicle connection was lost during this recording.\n\nResume recording only if the reconnected adapter is on the SAME car. Resume now?')) {
         say('Recording stays paused.');
@@ -118,7 +120,8 @@ export class LoggerScreen extends Screen {
       const running = st.state === 'running', paused = st.state === 'paused', active = running || paused;
       startBtn.disabled = active || !st.connected;
       pauseBtn.disabled = !running;
-      resumeBtn.disabled = !paused;
+      // after a vehicle link loss: no confirm dialog before the link is back
+      resumeBtn.disabled = !paused || (st.resumeNeedsConfirm && !st.reconnectReady);
       stopBtn.disabled = !active;
       profileSel.disabled = cellsSel.disabled = active;
       startBtn.title = st.connected ? '' : 'Connect first';

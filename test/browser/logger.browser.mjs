@@ -212,3 +212,130 @@ test('storage failure is shown, retried, recovered; delete selected removes reco
   assert.match(await page.locator('#lg-history').textContent(), /No recordings/);
   await ctx.close();
 });
+
+/*
+ * Fake Web Serial port + minimal ELM327 (AT → OK, data → NO DATA). Enough to
+ * connect through the app's real SerialTransport/Elm327 code so the logger
+ * classifies the link as a VEHICLE source. window.__unplug({ event }) mimics a
+ * pulled USB plug: writes reject with UnknownError (as in the Windows field
+ * log), the readable errors, and optionally Chrome's 'disconnect' event fires.
+ */
+function fakeSerial() {
+  localStorage.setItem('zoe.transport', 'serial');
+  localStorage.setItem('zoe.autodetect', '0');
+  const listeners = [];
+  let port = null;
+  const makePort = () => {
+    const p = { unplugged: false, readable: null, writable: null, _ctrl: null };
+    p.getInfo = () => ({ usbVendorId: 0x1a86 });
+    p.open = async () => {
+      p.readable = new ReadableStream({ start(c) { p._ctrl = c; } });
+      p.writable = new WritableStream({
+        write(chunk) {
+          if (p.unplugged) throw new DOMException('An unknown system error has occurred.', 'UnknownError');
+          for (const line of new TextDecoder().decode(chunk).split('\r')) {
+            const l = line.trim().toLowerCase();
+            if (!l) continue;
+            const ans = /^at(ws|z|i|d)$/.test(l) ? 'ELM327 v1.5' : l.startsWith('at') ? 'OK' : 'NO DATA';
+            setTimeout(() => { try { p._ctrl.enqueue(new TextEncoder().encode(ans + '\r\r>')); } catch (_) {} }, 5);
+          }
+        },
+      });
+    };
+    p.close = async () => {};
+    p.forget = async () => {};
+    return p;
+  };
+  const serial = {
+    addEventListener: (type, fn) => { if (type === 'disconnect') listeners.push(fn); },
+    removeEventListener() {},
+    getPorts: async () => (port ? [port] : []),
+    requestPort: async () => (port = makePort()),
+  };
+  Object.defineProperty(Navigator.prototype, 'serial', { get: () => serial, configurable: true });
+  window.__unplug = ({ event = true } = {}) => {
+    port.unplugged = true;
+    try { port._ctrl.error(new DOMException('The device has been lost.', 'NetworkError')); } catch (_) {}
+    port.readable = null;  // Web Serial: after a fatal (device lost) error, readable is null
+    if (event) for (const fn of listeners) fn({ type: 'disconnect', target: port });
+    port = null;   // a re-plugged adapter is a new SerialPort object
+  };
+}
+
+async function usbRecording(page) {
+  await page.click('#connect-btn');
+  await page.waitForFunction(() => document.getElementById('status-text').textContent.startsWith('Connected'), null, { timeout: 20000 });
+  assert.match(await page.locator('#status-text').textContent(), /USB serial/);
+  await page.selectOption('#lg-profile', 'driving');
+  await page.click('#lg-start');
+  await waitStat(page, 'state', /Recording/);
+  assert.equal(await stat(page, 'source'), 'vehicle');
+  assert.equal(await page.isVisible('#lg-demo'), false);
+  await page.waitForFunction(() => parseInt(document.querySelector('#lg-status [data-k="samples"]').textContent, 10) >= 5, null, { timeout: 20000 });
+}
+
+async function confirmResumeAndStop(page, pausedRe) {
+  await waitStat(page, 'state', pausedRe);
+  // the warning is raised by the controller's next tick (≤ 1 s after the pause)
+  await page.waitForFunction(() => /Vehicle connection lost/.test(document.getElementById('lg-warnings').textContent), null, { timeout: 5000 });
+  const frozen = await stat(page, 'samples');
+  await page.waitForTimeout(1500);
+  assert.equal(await stat(page, 'samples'), frozen, 'nothing recorded while unplugged');
+  // field log 2026-12-10: Resume before Connect showed the dialog, then failed — now disabled
+  assert.equal(await page.$eval('#lg-resume', b => b.disabled), true, 'Resume disabled until reconnected');
+  assert.match(await page.$eval('#lg-resume', b => b.title), /Reconnect first/);
+  // plug back in + Connect: must stay paused until the user confirms
+  await page.click('#connect-btn');
+  await page.waitForFunction(() => document.getElementById('status-text').textContent.startsWith('Connected'), null, { timeout: 20000 });
+  await page.waitForFunction(() => { const b = document.getElementById('lg-resume'); return /Resume \(confirm\)/.test(b.textContent) && !b.disabled; }, null, { timeout: 5000 });
+  await page.waitForTimeout(1500);
+  assert.match(await stat(page, 'state'), /Paused/, 'vehicle recording does not resume by itself');
+  page.once('dialog', d => d.dismiss());
+  await page.click('#lg-resume');
+  await page.waitForTimeout(300);
+  assert.match(await stat(page, 'state'), /Paused/, 'declined confirmation keeps it paused');
+  page.once('dialog', d => { assert.match(d.message(), /SAME car/); d.accept(); });
+  await page.click('#lg-resume');
+  await waitStat(page, 'state', /Recording/);
+  await page.click('#lg-stop');
+  await page.waitForFunction(() => document.querySelector('#lg-history tr[data-id]')?.dataset.status === 'incomplete', null, { timeout: 10000 });
+  const jl = await download(page, '#lg-history tr[data-id] .lg-jsonl');
+  assert.match(jl.name, /^zoeweb-driving-INCOMPLETE-/);
+  const recs = jl.text.trim().split('\n').map(l => JSON.parse(l));
+  assert.equal(recs[0].storage.gaps.linkLosses, 1);
+  assert.ok(!recs.some(r => r.record === 'event' && r.type === 'resume_refused'), 'no refused resume');
+  assert.ok(recs[0].storage.incompleteReasons.some(r => /vehicle link lost 1×/.test(r)));
+  assert.ok(recs.filter(r => r.record === 'sample').every(r => r.source === 'vehicle'));
+  return recs;
+}
+
+test('USB unplug with Chrome disconnect event: app disconnects, recording pauses, confirm to resume, INCOMPLETE', { skip, timeout: 90000 }, async () => {
+  const { ctx, page } = await openApp('logger');
+  await page.addInitScript(fakeSerial);
+  await page.reload();
+  await page.waitForSelector('#lg-start');
+  await usbRecording(page);
+  await page.evaluate(() => window.__unplug({ event: true }));
+  await page.waitForFunction(() => /USB adapter disconnected/.test(document.getElementById('status-text').textContent), null, { timeout: 5000 });
+  assert.equal((await page.locator('#connect-btn').textContent()).trim(), 'Connect');
+  const recs = await confirmResumeAndStop(page, /Paused \(transport (disconnected|failure)\)/);
+  assert.ok(recs.some(r => r.record === 'event' && r.type === 'resume_confirmed'));
+  await ctx.close();
+});
+
+test('USB unplug without any disconnect event (write fails only): recording pauses on the transport error', { skip, timeout: 90000 }, async () => {
+  const { ctx, page } = await openApp('logger');
+  await page.addInitScript(fakeSerial);
+  await page.reload();
+  await page.waitForSelector('#lg-start');
+  await usbRecording(page);
+  await page.evaluate(() => window.__unplug({ event: false }));
+  await waitStat(page, 'state', /Paused \(transport failure\)/);
+  // the app itself still believes it is connected: reconnect = Disconnect + Connect
+  await page.click('#connect-btn');
+  await page.waitForFunction(() => document.getElementById('connect-btn').textContent.trim() === 'Connect', null, { timeout: 5000 });
+  const recs = await confirmResumeAndStop(page, /Paused/);
+  const tf = recs.find(r => r.record === 'event' && r.type === 'transport_failure');
+  assert.equal(tf.detail.name, 'UnknownError');
+  await ctx.close();
+});

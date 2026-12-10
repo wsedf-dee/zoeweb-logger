@@ -25,6 +25,8 @@ import { LoggerScreen } from './screens/logger.js';
 import { LoggerController } from './logger/controller.js';
 
 export const APP_VERSION = '2026-09-08.1';
+// set by build/build.mjs in the single-file build; identifies the exact code in logger exports
+const BUILD = (typeof window !== 'undefined' && window.__ZOEWEB_BUILD__) || { version: 'dev', date: null, standalone: false };
 
 const settings = {
   get car() { return localStorage.getItem('zoe.car') || 'ZOE'; },
@@ -134,7 +136,7 @@ class App {
     this.connected = false;
     this.journal = new WriteJournal();
     // app-level so a recording survives screen changes; uses this.poller/this.db live
-    this.logger = new LoggerController({ app: this, appVersion: APP_VERSION });
+    this.logger = new LoggerController({ app: this, appVersion: APP_VERSION, build: BUILD });
   }
 
   async start() {
@@ -164,6 +166,14 @@ class App {
     // close the serial port on refresh/navigation, or the OS keeps a wedged
     // half-open Bluetooth channel and the next session gets silence
     window.addEventListener('pagehide', () => { if (this.connected) this.disconnect(); });
+    // USB adapter unplugged: Web Serial fires 'disconnect' (event.target = the port).
+    // Without this the app kept "Connected" and every request failed against a dead port.
+    if ('serial' in navigator) {
+      navigator.serial.addEventListener('disconnect', e => {
+        if (!this.connected || !(this.transport instanceof SerialTransport) || this.transport.port !== e.target) return;
+        this.disconnect().finally(() => this.setStatus('USB adapter disconnected — plug it in and press Connect.', 'warn'));
+      });
+    }
 
     await this.reloadDb();
     // detect recordings interrupted by a crash/reload (non-blocking)
@@ -304,7 +314,7 @@ document.getElementById('menu-btn').addEventListener('click', () =>
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-document.getElementById('app-version').textContent = 'v' + APP_VERSION + ' · ';
+document.getElementById('app-version').textContent = 'v' + APP_VERSION + (BUILD.version !== 'dev' ? ` (${BUILD.version})` : '') + ' · ';
 app.start().catch(e => {
   document.getElementById('status-text').textContent = 'Failed to start: ' + e.message;
   console.error(e);

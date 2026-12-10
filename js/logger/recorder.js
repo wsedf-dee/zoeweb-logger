@@ -23,6 +23,9 @@ export const STATUS = Object.freeze({
   RECORDING: 'recording', PAUSED: 'paused', COMPLETE: 'complete', INCOMPLETE: 'incomplete', INTERRUPTED: 'interrupted',
 });
 
+/** Pause reasons that mean the vehicle link was lost (kept in sync with session.js LINK_PAUSE_REASONS). */
+const LINK_LOSS = new Set(['transport_disconnected', 'transport_replaced', 'transport_failure']);
+
 export const LOCK_PREFIX = 'zoeweb-logger-rec:';
 
 /** Default lock manager: the browser's Web Locks API when present. Pass `locks: null` to disable. */
@@ -106,6 +109,8 @@ export class Recorder {
       committed: { samples: 0, events: 0, lastSampleSeq: 0, lastEventSeq: 0, bytesEstimate: 0 },
       lost: { samples: 0, events: 0, writeFailures: 0 },
       incompleteReasons: [],
+      // periods without acquisition that are not the user's choice: the recording has gaps
+      gaps: { linkLosses: 0, linkLossAt: [], hostGaps: 0, hostGapMs: 0 },
       storageErrors: [],
       manifest: null,
       lockMode,
@@ -127,6 +132,7 @@ export class Recorder {
 
   _enqueue(queue, rec, kind) {
     if (this.finished) return;
+    if (kind === 'events') this._noteGap(rec);
     if (this.pending >= this.maxPending) {
       this.meta.lost[kind]++;
       if (!this._overflowReported) {
@@ -139,6 +145,18 @@ export class Recorder {
     }
     queue.push(rec);
     if (this.pending >= this.maxBatch && !this._writing && this.now() >= this._retryAt) this.flush().catch(() => {});
+  }
+
+  _noteGap(ev) {
+    const g = this.meta.gaps;
+    if (ev.type === 'pause' && LINK_LOSS.has(ev.reason)) {
+      g.linkLosses++;
+      if (g.linkLossAt.length < 50) g.linkLossAt.push({ t: ev.t, reason: ev.reason });
+    } else if (ev.type === 'host_gap' && (ev.state === undefined || ev.state === 'running')) {
+      // a gap while paused acquires nothing either way — not a data gap
+      g.hostGaps++;
+      g.hostGapMs += Number.isFinite(ev.gapMs) ? ev.gapMs : 0;
+    }
   }
 
   _addReason(r) { if (!this.meta.incompleteReasons.includes(r)) this.meta.incompleteReasons.push(r); }
@@ -237,6 +255,12 @@ export class Recorder {
     }
     if (this.meta.lost.samples || this.meta.lost.events) this._addReason(`${this.meta.lost.samples} samples and ${this.meta.lost.events} events not saved`);
     if (!loss.complete) this._addReason('acquisition data loss reported by the logger session (see manifest.dataLoss)');
+    const g = this.meta.gaps;
+    if (g.linkLosses) {
+      const at = g.linkLossAt.map(x => `${new Date(x.t).toISOString()} (${x.reason})`).join(', ');
+      this._addReason(`vehicle link lost ${g.linkLosses}× — no data from the loss until resume/stop: ${at}`);
+    }
+    if (g.hostGaps) this._addReason(`browser did not run the logger ${g.hostGaps}× (${Math.round(g.hostGapMs / 1000)} s in total) — no data in those gaps`);
     const stopReason = s?.stopReason ?? null;
     if (stopReason && !['user', 'controller_user'].includes(stopReason)) this._addReason(`stopped by: ${stopReason}`);
     this.meta.stopReason = stopReason;
