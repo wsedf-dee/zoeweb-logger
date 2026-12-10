@@ -107,6 +107,11 @@ class SettingsScreen extends Screen {
             if (!app.connected || app.transport instanceof DemoTransport) { app.setStatus('Connect to a real car first to detect it.', 'warn'); return; }
             await app.poller.pause(); try { await app.autoDetectCar(); } finally { app.poller.resume(); }
           } }, 'Detect car now'))),
+      isAndroidShell ? section('Dongle',
+        el('div', { class: 'toolbar' }, el('label', {}, 'Connection'), trSel),
+        el('p', { class: 'hint' },
+          'Android app: only the Demo connection is available in this version. ' +
+          'USB adapters can be inspected (not opened) in the app menu → USB diagnostics.')) :
       section('Dongle',
         el('div', { class: 'toolbar' }, el('label', {}, 'Connection'), trSel),
         el('div', { class: 'toolbar' }, el('label', {}, 'Serial baud rate'), baudSel),

@@ -114,6 +114,9 @@ test('android: write screens hidden, deep links fall back, Demo is the only conn
   assert.ok(transports.find(o => o.v === 'demo').s, 'demo selected');
   assert.ok(transports.filter(o => o.d).every(o => /not available in the Android app/.test(o.t)));
   assert.match(await page.textContent('#content'), /Android app: read-only/);
+  // controls that do nothing on Android are not shown
+  assert.doesNotMatch(await page.textContent('#content'), /Serial baud rate|Saved serial port|Bridge URL|spp-bridge/);
+  assert.match(await page.textContent('#content'), /USB diagnostics/);
 
   await page.click('#connect-btn');
   await page.waitForFunction(() => document.getElementById('status-text').textContent.startsWith('Connected'), null, { timeout: 20000 });
@@ -181,5 +184,9 @@ test('android origin WITHOUT the injected object: treated as a normal browser (d
   const { page } = await open(ctx);
   const ids = await navIds(page);
   assert.ok(ids.includes('dtc') && ids.includes('pro'), 'not hidden without the native object');
+  await page.click('.nav-btn[data-id="settings"]');
+  await page.waitForSelector('#content select option[value="demo"]', { state: 'attached' });
+  assert.match(await page.textContent('#content'), /Serial baud rate/);
+  assert.match(await page.textContent('#content'), /Bridge URL/);
   await ctx.close();
 });
