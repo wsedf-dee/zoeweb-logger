@@ -10,3 +10,17 @@ Recorded at the start of Android Phase A work (2026-12-10).
 | Phase A started from | `d15a630` on `claude/nifty-goldberg-cpm9yw` = `main` `cf167b0` + docs only (`CLAUDE.md`, `docs/ANDROID_PHASES_BCD.md`) |
 
 Nothing on `main` or the PR branches was merged, rebased or pushed by this work.
+
+# Phase B baseline note
+
+Recorded at the start of Android Phase B work (2026-12-10).
+
+| Item | Value |
+|---|---|
+| `main` | `cf167b0` (unchanged since Phase A started) |
+| PR #3 — Android Phase A | open, not merged; head `26e1efc` on `claude/nifty-goldberg-cpm9yw` |
+| Phase A device status | T01–T15 PASS on Xiaomi 14T Pro (physical); API 29 / API 26 emulators NOT TESTED (owner runs them in parallel) |
+| Phase B started from | `26e1efc` on new branch `claude/android-phase-b` |
+
+Phase B is stacked on PR #3. Review and merge PR #3 first; the Phase B PR targets
+`main` after that (or `claude/nifty-goldberg-cpm9yw` while PR #3 is open).
