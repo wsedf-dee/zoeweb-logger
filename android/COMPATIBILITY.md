@@ -66,7 +66,7 @@ above until those details are recorded. No screenshots or logs attached yet.
 | T01 clean install + launch | PASS | installed; no unexpected storage or internet permission requested |
 | T03 offline launch | PASS | airplane mode / network off, app started from the local origin |
 | T04 Demo live values | PASS | short Demo logging run |
-| T05 Logger start/pause/stop (Demo) | PASS (partial) | short Demo recording; pause/resume not mentioned explicitly |
+| T05 Logger start/pause/stop (Demo) | PASS | exports below: charging and battery sessions contain start, pause, resume, stop events |
 | T07 history survives force-stop | PASS | short Demo session, app killed and restarted, history kept |
 | T08 CSV export via SAF, opens | PASS | saved via system picker, opened in another app |
 | T09 JSONL export via SAF, opens | PASS | saved via system picker, opened in another app |
@@ -75,8 +75,41 @@ above until those details are recorded. No screenshots or logs attached yet.
 | T11 write screens hidden | PASS | DTC, Service, Backups, Pro, Expert hidden; only Demo connection selectable |
 | About / GPL-3.0 / source link | PASS | GPL-3.0 licence and source link shown |
 | T02 update install keeps data | NOT TESTED | not in the report |
-| T06 history survives rotation | NOT TESTED | not in the report |
+| T06 history survives rotation | PASS (partial) | landscape screenshot shows the same 4 recordings as portrait; an explicit before/after rotation and dark-mode toggle were not reported |
 | T12–T15 USB diagnostics / vLinker | NOT TESTED | not in the report; vLinker FS remains UNVERIFIED |
+
+### Evidence received 2026-12-10 (exports + screenshots)
+
+Files were shared in the session chat; they are not committed (no personal
+logs in git). Screenshots show an Android phone status bar; the model is not
+visible, so the device is still unconfirmed.
+
+All four exports: `build.version` = `d15a630-dirty-android`, `platform` = `android`,
+source `demo` only, `containsVehicleData: false`, DEMO notice present, sample
+`seq` contiguous, committed count = exported sample count, all samples `quality: ok`.
+
+| Export | Status | Samples | Events | Shows |
+|---|---|---|---|---|
+| `zoeweb-charging-DEMO-20261210T072505Z.jsonl` | complete | 86 | start, guard_warning, pause, resume, stop | T05 incl. pause/resume; guard warning for BCB-OBC "session required" (no session opened) |
+| `zoeweb-driving-DEMO-20261210T072519Z.jsonl` | complete | 77 | start, stop | T05, T09 |
+| `zoeweb-battery-DEMO-20261210T072543Z.jsonl` | complete | 282 | start, pause, resume, stop | T05 incl. pause/resume |
+| `zoeweb-driving-DEMO-INCOMPLETE-20261210T072626Z.jsonl` | interrupted | 28 | start, host_hidden | T07: recording killed while running → marked INTERRUPTED with its 28 committed samples, nothing invented after the last batch |
+
+Screenshots: Settings → Connection offers only Demo, the other three marked
+"not available in the Android app yet" (T11); Data Logger history in portrait
+and landscape with the same recordings and the INTERRUPTED row (T06 partial, T07).
+
+Findings to follow up (not Phase A failures):
+- Storage line shows `persistent: no (may be evicted under disk pressure)`. Whether
+  Android WebView can evict this app's IndexedDB under disk pressure, and whether
+  "Request persistent storage" is granted in the WebView, is not verified. Relevant
+  to "never silently lose recorded samples"; Phase C moves the authoritative store
+  to native storage, until then exports are the backup.
+- The tested APK was built from a working tree with uncommitted changes
+  (`-dirty`). Future test APKs should be built from a clean commit so the
+  `build.version` in exports identifies the exact code.
+- Cosmetic: Settings still shows Web Serial / PC-bridge controls and hints that do
+  nothing on Android; the native toolbar is an otherwise empty bar holding only ⋮.
 
 ## Evidence log
 
