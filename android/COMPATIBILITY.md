@@ -27,7 +27,7 @@ Builds: `0.1.0-phase-a` (versionCode 1, tested 2026-12-10) `0.1.1-phase-a` (vers
 Columns: **Xiaomi** = Xiaomi 14T Pro, Xiaomi HyperOS 3.0.307.0.WNNEUXM.C07,
 Android 16 (API 36, build BP2A.250605.031.A3, security patch 2026-10-01),
 physical, priority gate; WebView version not yet recorded; tested builds
-`0.1.0-phase-a` (`d15a630-dirty-android`) and `0.1.1-phase-a` (`d1d4240-android`), owner, 2026-12-10;
+`0.1.0-phase-a` (`d15a630-dirty-android`), `0.1.1-phase-a` (`d1d4240-android`) and `0.1.2-phase-a` (`e0c873c-android`), owner, 2026-12-10;
 **E29** / **E26** = API 29 / API 26 emulators (priority gates); others as available.
 
 | Case | Xiaomi (phys.) | E26 | E28 | E29 | E30 | E31/32 | E33 | E34 | E35 | E36 |
@@ -37,7 +37,7 @@ physical, priority gate; WebView version not yet recorded; tested builds
 | T03 offline launch (airplane mode) | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T04 Demo live values, labeled demo | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T05 Logger start/pause/stop (Demo) | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T06 history survives rotation | PASS (partial) | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T06 history survives rotation | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T07 history survives force-stop | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T08 CSV export via SAF, opens | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 | T09 JSONL export via SAF, opens | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
@@ -140,6 +140,23 @@ no longer calls `persist()` (neither from the button nor on recording start), th
 app-private storage and recommends exports, and the repeated warning is gone.
 Browser/standalone behaviour is unchanged (`persistRequests` defaults to true).
 Covered by `test/phase2.test.mjs` and `test/browser/android.browser.mjs`.
+
+## Owner report 2026-12-10 (third run) — `0.1.2-phase-a`, Xiaomi 14T Pro
+
+Build `0.1.2-phase-a` (versionCode 3), clean commit `e0c873c`, APK SHA-256
+`8836fd890224c25a970af62292a9571f3c4fd452336f8d2c1ce463aec8658c67`.
+Evidence: 5 screenshots and 4 JSONL exports shared in the session chat (not committed).
+All exports: `build.version` `e0c873c-android`, source `demo`, `seq` contiguous,
+committed = exported, all samples `quality: ok`, no warnings, no storage errors.
+
+| Case | Result | Evidence |
+|---|---|---|
+| Persistent-storage fix | PASS | Data Logger shows the Android storage note ("… export important recordings."), no "Request persistent storage" button; exports contain no persistent-storage warning |
+| T06 history survives rotation / uiMode change | PASS | portrait and landscape screenshots at 11:46 show the same recordings; system dark/light toggle done. The app stays dark in light mode: expected, the web app has no light theme (browser build is the same); not a defect |
+| T05 pause/resume | PASS | `…T104054Z` (239 samples): pause, resume events |
+| T07 kill while recording | PASS | `…T103953Z`: status interrupted, 104 committed samples, last event `host_hidden`, nothing after the last batch |
+| Link loss during recording (Demo) | PASS | `…T104054Z` and `…T104153Z` (84 samples): `transport_disconnected` → pause; Resume while disconnected refused ("cannot resume: the ELM327 link is not initialised (reconnect first)", event `resume_refused`); after reconnect `auto_resume` (Demo only); status INCOMPLETE with the link-loss time in the notice |
+| Normal recording | PASS | `…T104521Z`: complete, 63 samples, start/stop |
 
 ## Evidence log
 

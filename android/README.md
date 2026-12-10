@@ -61,7 +61,7 @@ WebView version are shown in the USB report (step T15).
 - **T03** Turn on airplane mode, force-stop and open the app. UI, car database and Demo work (the app has no network permission at all).
 - **T04** Press Connect (Settings → Connection is "Demo (simulated car)"). Dashboard values move; the Data Logger shows the DEMO banner and source `demo`.
 - **T05** Data Logger: choose a profile, Start, Pause, Resume, Stop. The recording appears in history as complete.
-- **T06** While the history is shown, rotate the phone (and toggle dark mode). The history is unchanged.
+- **T06** While the history is shown, rotate the phone and toggle the system dark/light mode. The history is unchanged. (The app itself is always dark, like the browser ZoeWeb: there is no light theme, so it does not follow the system setting. The toggle only checks that a configuration change loses nothing.)
 - **T07** Force-stop the app (Settings → Apps → ZoeWeb Logger → Force stop), open it again: history unchanged. A recording running at force-stop must show as INTERRUPTED with its committed samples.
 - **T08** History → CSV. The system "save" picker opens with a `zoeweb-…-DEMO-….csv` name. Save to Downloads; open the file in a file manager / spreadsheet app. Also try Cancel: the app says "Export cancelled — nothing was saved".
 - **T09** Same with JSONL; the first line is the `manifest` record with a DEMO notice.
