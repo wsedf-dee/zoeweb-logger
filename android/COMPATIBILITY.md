@@ -65,7 +65,7 @@ Physical only (needs the vLinker FS and the car); emulators SKIP.
 |---|---|
 | B01 bench connect, session counters | PASS (2026-12-10, 115200 Bd) |
 | B02 permission denied on Connect | PASS (2026-12-10) |
-| B03 unplug while connected, reconnect | PASS with finding (0.2.0 reported the unplug as an I/O error, not "detached"; fixed in 0.2.1, re-test pending) |
+| B03 unplug while connected, reconnect | PASS (0.2.1; 0.2.0 reported the unplug as an I/O error) |
 | B04 car: live values, auto-detect | NOT TESTED |
 | B05 Data Logger with vehicle data, export | NOT TESTED |
 | B06 link loss during vehicle recording | NOT TESTED |
@@ -112,7 +112,14 @@ redacted USB report (generated 2026-12-10T20:15:45Z), sent in the session chat.
   request failed)" instead of "detached". The cause is that the read loop
   fails a moment before Android delivers the DETACHED broadcast. 0.2.1 waits
   600 ms after an I/O error; if the adapter is gone by then, the session closes
-  as "detached". The 0.2.1 re-test is pending.
+  as "detached".
+- **B03 re-test on 0.2.1: PASS** (21:29–21:30 local time, 4 screenshots).
+  Connected at 115200 Bd; diagnostics showed "OPEN", "Since the app started:
+  lines sent 46; lines blocked by the read-only filter 0". After the unplug
+  the status read "USB adapter disconnected (detached) — plug it in and press
+  Connect." and diagnostics showed "closed (detached)" and "No USB devices
+  attached". This also covers B07 after a session closed (the on-screen view;
+  no exported report from 0.2.1 yet).
 - The line counters are totals since the app started, not per session. The
   diagnostics showed 92 after three sessions. 0.2.1 labels them that way.
 - Still NOT TESTED: other baud rates on a real connection, and all car tests
