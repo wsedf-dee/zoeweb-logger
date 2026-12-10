@@ -552,3 +552,22 @@ test('history: list newest first and delete selected', async () => {
   assert.equal(await backend.countSamples('a'), 0);
   ctl.dispose();
 });
+
+test('controller: persistRequests=false never calls navigator.storage.persist() and adds no warning', { timeout: 30000 }, async () => {
+  const { app, poller } = await demoApp();
+  let calls = 0;
+  const storage = { persist: async () => { calls++; return false; }, persisted: async () => false };
+  const mk = persistRequests => ctlFor(app, new MemoryBackend(), { persistRequests, env: { document: null, window: null, navigator: { storage } } });
+  const off = mk(false);
+  await off.start('driving', { intervals: { fast: 300, medium: 500 } });
+  assert.equal(await off.requestPersistence(), false);   // reports the known state, does not ask
+  await off.stop();
+  assert.equal(calls, 0);
+  assert.ok(!off.warnings.some(w => /persistent storage/.test(w.text)));
+  // default (browser) behaviour unchanged: asks and warns when refused
+  const on = mk(undefined);
+  await on.requestPersistence();
+  assert.equal(calls, 1);
+  assert.ok(on.warnings.some(w => /did not grant persistent storage/.test(w.text)));
+  await poller.stop();
+});

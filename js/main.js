@@ -157,7 +157,9 @@ class App {
     this.connected = false;
     this.journal = new WriteJournal();
     // app-level so a recording survives screen changes; uses this.poller/this.db live
-    this.logger = new LoggerController({ app: this, appVersion: APP_VERSION, build: BUILD });
+    this.logger = new LoggerController({ app: this, appVersion: APP_VERSION, build: BUILD,
+      // Android WebView never grants navigator.storage.persist(): do not ask (and do not warn on every try)
+      persistRequests: !isAndroidShell });
   }
 
   async start() {

@@ -174,8 +174,12 @@ export class LoggerScreen extends Screen {
       const sinf = st.storage;
       storageLine.textContent = sinf.backend === 'memory'
         ? '⚠ IndexedDB unavailable — recordings are kept in memory only and are LOST on reload.'
-        : `Storage: IndexedDB · used ${fmtBytes(sinf.usage)} of ${fmtBytes(sinf.quota)} · persistent: ${sinf.persisted === true ? 'yes' : sinf.persisted === false ? 'no (may be evicted under disk pressure)' : 'unknown'}`;
-      persistBtn.style.display = sinf.persisted === true ? 'none' : '';
+        : isAndroidShell
+          ? `Storage: app-private WebView storage (IndexedDB) · used ${fmtBytes(sinf.usage)} of ${fmtBytes(sinf.quota)} · ` +
+            'kept across app restarts and updates; deleted when the app is uninstalled or its data is cleared. ' +
+            'Android WebView cannot mark it as persistent — export important recordings.'
+          : `Storage: IndexedDB · used ${fmtBytes(sinf.usage)} of ${fmtBytes(sinf.quota)} · persistent: ${sinf.persisted === true ? 'yes' : sinf.persisted === false ? 'no (may be evicted under disk pressure)' : 'unknown'}`;
+      persistBtn.style.display = sinf.persisted === true || isAndroidShell ? 'none' : '';
     };
 
     /* ---------- history */

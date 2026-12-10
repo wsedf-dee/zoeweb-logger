@@ -136,6 +136,11 @@ test('android: no service worker is registered', { skip, timeout: 60000 }, async
 
 test('android: record in Demo, export CSV + JSONL through the export channel, history survives reload', { skip, timeout: 90000 }, async () => {
   const { ctx } = await newAndroidContext();
+  // count persist() calls: Android WebView never grants them, so the app must not ask
+  await ctx.addInitScript(() => {
+    window.__persistCalls = 0;
+    if (navigator.storage?.persist) navigator.storage.persist = async () => { window.__persistCalls++; return false; };
+  });
   const { page, errors } = await open(ctx, 'logger');
   await page.click('#connect-btn');
   await page.waitForFunction(() => !document.getElementById('lg-start').disabled, null, { timeout: 20000 });
@@ -145,6 +150,12 @@ test('android: record in Demo, export CSV + JSONL through the export channel, hi
   await page.click('#lg-stop');
   await page.waitForFunction(() => document.querySelector('#lg-history tr[data-id]')?.dataset.status === 'complete', null, { timeout: 10000 });
   const saved = parseInt(await page.locator('#lg-history tr[data-id]').first().locator('td').nth(5).textContent(), 10);
+
+  // persistent storage: no request, no button, Android storage note, no repeated warning
+  assert.equal(await page.evaluate(() => window.__persistCalls), 0);
+  assert.equal(await page.isVisible('#lg-persist'), false);
+  assert.match(await page.textContent('#lg-storage'), /app-private WebView storage .* deleted when the app is uninstalled .* export important recordings/);
+  assert.doesNotMatch(await page.textContent('#lg-warnings'), /persistent storage/);
 
   await page.click('#lg-history tr[data-id] .lg-csv');
   await page.waitForFunction(() => window.__exports.length === 1, null, { timeout: 10000 });

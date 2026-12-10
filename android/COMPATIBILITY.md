@@ -6,7 +6,7 @@ WebView version, date, screenshot/log). Emulator and physical device results are
 recorded separately. The cloud build container has no Android emulator (no KVM)
 and no USB device; device results come from the owner.
 
-Builds: `0.1.0-phase-a` (versionCode 1, tested 2026-12-10) and `0.1.1-phase-a` (versionCode 2) debug, `minSdk 26`, `targetSdk 36`,
+Builds: `0.1.0-phase-a` (versionCode 1, tested 2026-12-10) `0.1.1-phase-a` (versionCode 2, tested 2026-12-10) and `0.1.2-phase-a` (versionCode 3) debug, `minSdk 26`, `targetSdk 36`,
 `compileSdk 36`. Test case definitions (T01–T15): see `CLAUDE.md`, steps in
 `android/README.md`.
 
@@ -132,8 +132,14 @@ with `false`, so the button cannot succeed in the app. The data still lives in
 the app's private WebView storage (not shared with other apps); it is deleted
 by uninstall or "Clear data". Whether WebView evicts this app's IndexedDB under
 disk pressure is **not verified**. Until Phase C (native authoritative store),
-exports are the backup. UI fix proposed: hide the button on Android, show an
-Android-specific storage note instead, and stop repeating the identical warning.
+exports are the backup.
+
+Fixed in `0.1.2-phase-a` (not yet device-tested): in the Android app the logger
+no longer calls `persist()` (neither from the button nor on recording start), the
+"Request persistent storage" button is hidden, the storage line explains the
+app-private storage and recommends exports, and the repeated warning is gone.
+Browser/standalone behaviour is unchanged (`persistRequests` defaults to true).
+Covered by `test/phase2.test.mjs` and `test/browser/android.browser.mjs`.
 
 ## Evidence log
 
