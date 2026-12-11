@@ -67,8 +67,8 @@ Physical only (needs the vLinker FS and the car); emulators SKIP.
 | B02 permission denied on Connect | PASS (2026-12-10) |
 | B03 unplug while connected, reconnect | PASS (0.2.1; 0.2.0 reported the unplug as an I/O error) |
 | B04 car: live values, auto-detect | PASS (2026-12-11, 0.2.1) |
-| B05 Data Logger with vehicle data, export | FAIL on 0.2.1 (logger refused the USB transport); fixed in 0.2.2, re-test pending |
-| B06 link loss during vehicle recording | NOT TESTED |
+| B05 Data Logger with vehicle data, export | PASS (0.2.2; FAIL on 0.2.1, logger refused the USB transport) |
+| B06 link loss during vehicle recording | PASS (pause, INCOMPLETE, Resume needs confirmation; the resume itself not exercised) |
 | B07 redacted report with serial session block | PASS (during an open session; after-close not yet checked) |
 
 Automated Phase B checks (cloud, 2026-12-10, no device):
@@ -151,7 +151,39 @@ a redacted USB report (2026-12-11T06:41:18Z).
     NOT_CONNECTED) now count as transport failures, so a recording pauses on
     link loss. READ_ONLY_BLOCKED and TIMEOUT do not count.
   - Node test added; the re-test on the car is pending.
-- B06 not reached (needs a working recording). No vehicle data
+- B06 not reached on 0.2.1 (needs a working recording).
+
+### Owner car run 2026-12-11, second round — app 0.2.2 (`31ecc58-android`)
+
+Evidence: 7 JSONL exports (07:15–07:22 UTC), 2 screenshots, and a redacted USB
+report (07:18:45Z: "lines sent 1531; lines blocked by the read-only filter 0").
+The values in the exports are not copied here.
+
+- **B05 PASS.** 7 recordings: 4 Driving and 3 Battery analysis, some recorded
+  while driving.
+  - Every manifest has `sources: ["vehicle"]` and `containsVehicleData: true`.
+  - 1638 samples in total, all quality `ok`, source `vehicle`.
+  - 0 job errors, 0 samples lost, 0 write failures.
+  - Pause and resume by the user are in the event log.
+- **Two recordings are INCOMPLETE because of host gaps, not the USB link.**
+  The app was in the background for 7 s and 10 s (`host_hidden` → `host_gap` →
+  `host_visible`). The logger marked these gaps honestly. Recording with the app
+  hidden or the screen off is Phase C scope.
+- **B06 PASS.** In the 07:19:34Z Driving recording the adapter was unplugged
+  during a vehicle recording.
+  - The log has `transport_disconnected` at 07:19:42.084Z, then a pause with
+    the same reason.
+  - The file is named INCOMPLETE. The manifest records the loss time and says
+    "no data from the loss until resume/stop". The 54 samples before the loss
+    are kept.
+  - After reconnect the log has `reconnect_awaiting_confirmation`. The UI
+    offered "Resume (confirm)", and the screenshots show State "Paused
+    (transport disconnected)".
+  - The owner stopped the recording instead of resuming, so a confirmed resume
+    over USB has not been exercised on the car.
+- The Battery analysis exports contain the battery serial number, a session
+  parameter of that profile since Phase 2. The files stay with the owner and
+  are not committed. No vehicle data
   has been read yet: the bench run had no car attached.
 
 ## Owner report 2026-12-10 — Xiaomi 14T Pro (physical)
