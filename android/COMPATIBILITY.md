@@ -386,3 +386,7 @@ redacted USB report (15:03:06Z: lines sent 659, blocked 0) and 1 screenshot.
     re-test on the car is pending.
 - Host gaps (`host_hidden`/`host_visible`) appear again while the app was in
   the background. Expected until Phase C.
+- **0.2.5, Data Logger history "Delete": PASS** (owner report, 2026-12-11).
+  The confirmation dialog appeared and the selected recording was deleted.
+  This also confirms that `confirm()` now reaches a native dialog. The
+  confirmed resume after link loss (B06) on 0.2.5 is still to be re-tested.
