@@ -329,3 +329,11 @@ WebView: (package + version, from the USB report)
 APK: (versionName, git describe from the logger export "build" field)
 Cases: T..: PASS/FAIL/SKIP — note / screenshot / log file
 ```
+
+## Licence notice update 2026-12-11
+
+`res/raw/third_party_notices.txt` now carries the exact copyright lines of
+usb-serial-for-android. They come from LICENSE.txt at tag 3.12.0, which is
+identical to master: "Copyright (c) 2011-2013 Google Inc." and "Copyright (c)
+2013 Mike Wakerly". The old note "no port is opened in this version" is
+replaced by the Phase B use.
