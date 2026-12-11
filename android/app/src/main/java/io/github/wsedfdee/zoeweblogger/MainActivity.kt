@@ -20,6 +20,7 @@ import io.github.wsedfdee.zoeweblogger.export.ExportChannel
 import io.github.wsedfdee.zoeweblogger.serial.SerialBridge
 import io.github.wsedfdee.zoeweblogger.usb.UsbDiagnosticsActivity
 import io.github.wsedfdee.zoeweblogger.web.LocalOrigin
+import io.github.wsedfdee.zoeweblogger.web.LocalWebChromeClient
 import io.github.wsedfdee.zoeweblogger.web.LocalWebViewClient
 
 /**
@@ -85,6 +86,8 @@ class MainActivity : AppCompatActivity() {
             cacheMode = WebSettings.LOAD_NO_CACHE
         }
         wv.webViewClient = LocalWebViewClient(assetLoader, ::openExternal)
+        // without this, confirm() returns false silently (e.g. "Resume (confirm)", deleting recordings)
+        wv.webChromeClient = LocalWebChromeClient(this)
         wv.setDownloadListener { _, _, _, _, _ ->
             Toast.makeText(this, R.string.no_downloads, Toast.LENGTH_LONG).show()
         }

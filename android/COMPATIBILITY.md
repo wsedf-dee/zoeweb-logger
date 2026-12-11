@@ -68,7 +68,7 @@ Physical only (needs the vLinker FS and the car); emulators SKIP.
 | B03 unplug while connected, reconnect | PASS (0.2.1; 0.2.0 reported the unplug as an I/O error) |
 | B04 car: live values, auto-detect | PASS (2026-12-11, 0.2.1) |
 | B05 Data Logger with vehicle data, export | PASS (0.2.2; FAIL on 0.2.1, logger refused the USB transport) |
-| B06 link loss during vehicle recording | PASS (pause, INCOMPLETE, Resume needs confirmation; the resume itself not exercised) |
+| B06 link loss during vehicle recording | PARTIAL: pause and INCOMPLETE marking PASS; confirmed resume FAIL on 0.2.4 (fixed in 0.2.5, re-test pending) |
 | B07 redacted report with serial session block | PASS (during an open session; after-close not yet checked) |
 
 Automated Phase B checks (cloud, 2026-12-10, no device):
@@ -358,3 +358,31 @@ specific to API 26-28; the remaining API guards are for API 31+
 `ContextCompat`). The emulator gate is now API 29 only. Earlier build notes
 saying `minSdk 26` describe those builds and are left unchanged. The Xiaomi
 results (API 36) are unaffected.
+
+## Owner car run 2026-12-11 15:00 UTC — app 0.2.4 (`c0391a6-android`)
+
+Evidence: Battery CSV and events CSV, Driving JSONL/CSV/events CSV, a
+redacted USB report (15:03:06Z: lines sent 659, blocked 0) and 1 screenshot.
+
+- **Battery serial number removed: PASS.** Battery analysis recording
+  14:59:40Z: 865 samples, all `ok`, source `vehicle`, 134 SIDs in 11 jobs.
+  No "serial" field and no 2162 job in the CSV.
+- **CSV export with vehicle data: PASS.** Samples and events CSV exported and
+  readable.
+- **Confirmed resume after link loss: FAIL.** Driving recording 15:00:59Z:
+  - The log has `transport_disconnected` at 15:01:49Z, then a pause and,
+    after reconnect, `reconnect_awaiting_confirmation`. "Resume (confirm)"
+    was offered.
+  - Pressing it showed "Recording stays paused." and no dialog. Only Stop
+    worked. All 183 samples are from before the loss.
+  - Cause: the Android WebView had no `WebChromeClient`. Without one, the
+    WebView shows no JavaScript dialog and `confirm()` returns false at once.
+    So the web app read every confirmation as "no". This also hit the Data
+    Logger history "Delete" confirmation, which therefore did nothing on
+    Android.
+  - Fix in 0.2.5: `web/LocalWebChromeClient.kt` shows `alert()`/`confirm()` as
+    native dialogs, only for pages of the local origin. Anything else is
+    answered "no", and `prompt()` is always cancelled. JVM test added. The
+    re-test on the car is pending.
+- Host gaps (`host_hidden`/`host_visible`) appear again while the app was in
+  the background. Expected until Phase C.
