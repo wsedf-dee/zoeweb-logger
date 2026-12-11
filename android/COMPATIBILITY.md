@@ -68,7 +68,7 @@ Physical only (needs the vLinker FS and the car); emulators SKIP.
 | B03 unplug while connected, reconnect | PASS (0.2.1; 0.2.0 reported the unplug as an I/O error) |
 | B04 car: live values, auto-detect | PASS (2026-12-11, 0.2.1) |
 | B05 Data Logger with vehicle data, export | PASS (0.2.2; FAIL on 0.2.1, logger refused the USB transport) |
-| B06 link loss during vehicle recording | PARTIAL: pause and INCOMPLETE marking PASS; confirmed resume FAIL on 0.2.4 (fixed in 0.2.5, re-test pending) |
+| B06 link loss during vehicle recording | PASS (0.2.5: pause, INCOMPLETE marking, confirmed resume; 0.2.4 failed the confirmation) |
 | B07 redacted report with serial session block | PASS (during an open session; after-close not yet checked) |
 
 Automated Phase B checks (cloud, 2026-12-10, no device):
@@ -390,3 +390,34 @@ redacted USB report (15:03:06Z: lines sent 659, blocked 0) and 1 screenshot.
   The confirmation dialog appeared and the selected recording was deleted.
   This also confirms that `confirm()` now reaches a native dialog. The
   confirmed resume after link loss (B06) on 0.2.5 is still to be re-tested.
+
+## Owner car run 2026-12-11 15:46 UTC — app 0.2.5 (`5be18bf-android`)
+
+Evidence: 3 screenshots, the Driving samples CSV and the JSONL export of
+recording 15:46:47Z.
+
+- **B06 confirmed resume: PASS.**
+  - The native dialog "The vehicle connection was lost during this
+    recording … Resume now?" appeared with Cancel/OK buttons.
+  - The CSV has 1098 samples, all `vehicle`/`ok`. 281 of them follow the link
+    loss at 15:49:51.156Z, from 15:50:41.880Z to 15:51:24.395Z, so recording
+    continued after OK.
+  - The manifest marks the recording INCOMPLETE. It names the loss time and
+    one 33 s host gap (app in background).
+- **New finding: JSONL export of a larger recording: FAIL.**
+  - The JSONL file held only the manifest line (7.7 kB). The manifest itself
+    reports 1098 samples and 17 events committed (~289 kB).
+  - Cause: the web side cut exports into 256 K-character pieces by raw length.
+    The native channel limits the JSON-encoded message, and JSONL is full of
+    quotes, which JSON encoding doubles. The first sample piece therefore went
+    over the limit. The native side dropped it with only a log line, so the
+    export stalled after the manifest. The partial document was left behind.
+    Earlier JSONL exports (≤ 158 kB) were small enough to pass.
+  - Fix in 0.2.6, two parts:
+    - `splitChunks()` sizes each piece by its JSON-encoded length and never
+      splits a surrogate pair.
+    - Any rejected message during an active export now fails that export at
+      once, with an error shown in the app and the partial file deleted where
+      the storage provider allows it.
+  - Node test with quote-heavy JSONL and emoji added. The re-test on the phone
+    is pending: export the 15:46:47Z recording again as JSONL.

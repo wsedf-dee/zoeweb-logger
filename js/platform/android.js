@@ -42,12 +42,30 @@ export function detectAndroidShell(win = (typeof window !== 'undefined' ? window
 export const androidShell = detectAndroidShell();
 export const isAndroidShell = !!androidShell;
 
-/** Split string chunks into pieces of at most `max` characters (order kept, no empty pieces). */
+/**
+ * Split string chunks into pieces whose JSON encoding is at most `max`
+ * characters (order kept, no empty pieces). The native side limits the size of
+ * the whole message, and JSON.stringify() grows text with quotes or
+ * backslashes (JSONL is full of them), so the limit applies to the encoded
+ * piece, not to its raw length. A piece never ends between the two halves of a
+ * surrogate pair.
+ */
 export function splitChunks(chunks, max = EXPORT_CHUNK_CHARS) {
   const out = [];
   for (const c of chunks) {
     const s = String(c);
-    for (let i = 0; i < s.length; i += max) out.push(s.slice(i, i + max));
+    let i = 0;
+    while (i < s.length) {
+      let n = Math.min(max, s.length - i);
+      for (;;) {
+        let end = i + n;
+        const code = s.charCodeAt(end - 1);
+        if (end < s.length && n > 1 && code >= 0xd800 && code <= 0xdbff) end--; // keep the pair together
+        const piece = s.slice(i, end);
+        if (JSON.stringify(piece).length <= max || end - i <= 1) { out.push(piece); i = end; break; }
+        n = Math.max(1, Math.floor((end - i) / 2));
+      }
+    }
   }
   return out;
 }

@@ -58,6 +58,24 @@ test('splitChunks keeps order and content, respects the size limit', () => {
   assert.ok(parts.every(p => p.length > 0 && p.length <= EXPORT_CHUNK_CHARS));
 });
 
+test('splitChunks: the JSON-encoded piece fits the native limit (JSONL is full of quotes)', () => {
+  // 0.2.5 on the phone: a ~290 kB JSONL export came out as the manifest only. Its
+  // 256 K-character pieces grew past the native message limit once JSON-encoded
+  // (every " becomes \"), and the native side dropped them.
+  const line = JSON.stringify({ record: 'sample', name: 'Traction battery voltage (EVC, 0.5 V steps)', value: 351.5, unit: '°C', note: 'a\\b' }) + '\n';
+  const jsonl = line.repeat(Math.ceil((EXPORT_CHUNK_CHARS * 3) / line.length));
+  const emoji = '🔋'.repeat(EXPORT_CHUNK_CHARS); // surrogate pairs
+  const parts = splitChunks([jsonl, emoji]);
+  assert.equal(parts.join(''), jsonl + emoji);
+  const NATIVE_MAX_MESSAGE = EXPORT_CHUNK_CHARS + 4096; // ExportProtocol.MAX_MESSAGE_CHARS
+  for (const p of parts) {
+    const msg = JSON.stringify({ v: 1, id: 'x1', type: 'export.chunk', seq: 99999, data: p });
+    assert.ok(msg.length <= NATIVE_MAX_MESSAGE, `message ${msg.length} chars`);
+    const last = p.charCodeAt(p.length - 1);
+    assert.ok(!(last >= 0xd800 && last <= 0xdbff), 'piece ends inside a surrogate pair');
+  }
+});
+
 test('export: begin → chunks (acked one by one) → end → done', async () => {
   const shell = fakeShell(happyNative);
   const text = 'time,a\n' + 'é,1\n'.repeat(100000); // > 1 chunk, multi-byte characters
