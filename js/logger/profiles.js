@@ -148,10 +148,18 @@ export const PROFILES = Object.freeze({
       e('7bb.6104.600', 'slow', 'Average battery temperature (LBC)'),
       ...BALANCING_SIDS.map((sid, i) => e(sid, 'slow', `Balancing switch ${i + 1} status`)),
       ...LIFETIME,
-      e('7bb.6162.16', 'session', 'Battery serial number'),
+      // Battery serial number (LBC 2162) deliberately not recorded: identifying, not needed for analysis.
     ]),
   }),
 });
+
+/**
+ * Identifying data the logger never records, in any profile (built-in or
+ * custom): the LBC 2162 response carries the battery serial number. Matched by
+ * job (ECU + request), so every field of that response is excluded.
+ */
+export const IDENTIFYING_JOBS = Object.freeze(['d:7bb.2162']);
+export const IDENTIFYING_DATA = 'IDENTIFYING_DATA';
 
 /** Merge and validate interval overrides. Throws RangeError on bad values. */
 export function resolveIntervals(profile, overrides = {}) {
@@ -195,6 +203,10 @@ export function resolveProfile(profile, db, { intervals: overrides, strict = tru
     if (!TIERS.includes(entry.tier)) throw new RangeError(`unknown tier "${entry.tier}" for ${entry.sid}`);
     const check = guard.checkSid(entry.sid);
     if (!check.ok) { rejected.push({ ...entry, code: check.code, reason: check.reason }); continue; }
+    if (IDENTIFYING_JOBS.includes(check.jobKey)) {
+      rejected.push({ ...entry, code: IDENTIFYING_DATA, reason: `${entry.sid} is identifying data (battery serial number) and is never recorded` });
+      continue;
+    }
     check.warnings.forEach(w => warnings.add(w));
     const intervalMs = intervals[entry.tier];
     const prev = seen.get(check.sid);

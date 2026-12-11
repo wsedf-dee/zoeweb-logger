@@ -221,7 +221,7 @@ Five JSONL exports were checked: two driving, one charging and two battery logs 
 | 5 | **The manifest timing text referred to "Phase 1".** | Reworded. |
 
 - **Not changed:**
-  - The battery serial number is still exported (it is identifying data; strip it before sharing).
+  - ~~The battery serial number is still exported~~ — removed 2026-12-11 at the owner's request: the Battery analysis profile no longer reads LBC `2162`, and `resolveProfile()` rejects any `d:7bb.2162` entry in any profile (`IDENTIFYING_DATA`). Recordings made before that change still contain it.
   - The BCB answered without a diagnostic session; the `guard_warning` is kept, as it is harmless.
 - **Tests:**
   - Node: an unplug test double whose writes reject with `UnknownError` (the field case); it fails on the old `session.js`. Also NO DATA keeps a recording running, host gaps make it incomplete, and the profile change is covered.

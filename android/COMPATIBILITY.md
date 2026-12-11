@@ -337,3 +337,14 @@ usb-serial-for-android. They come from LICENSE.txt at tag 3.12.0, which is
 identical to master: "Copyright (c) 2011-2013 Google Inc." and "Copyright (c)
 2013 Mike Wakerly". The old note "no port is opened in this version" is
 replaced by the Phase B use.
+
+## Battery serial number removed from the logger 2026-12-11 (0.2.3)
+
+At the owner's request the Battery analysis profile no longer reads the battery
+serial number (LBC `2162`), so it is in no recording or export made from
+0.2.3 on. `resolveProfile()` also rejects any profile entry on that response
+(`IDENTIFYING_DATA`). The profiles are shared, so this applies to the
+laptop/standalone Data Logger too.
+
+Recordings made earlier still contain the serial. The Battery screen still
+shows it live on screen; that view saves nothing.

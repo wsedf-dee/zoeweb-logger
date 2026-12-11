@@ -149,7 +149,7 @@ correct on a real car is **not** verified (see section 5). The tiers are a
 | session | `7ec.623206.24` | EVC `223206` | SOH | 1 / 0 / % |
 | session | `7bb.6161.96` / `.120` | LBC `2161` | Battery km / lifetime kWh | km / kWh |
 | session | `7bb.6166.48` / `.64` | LBC `2166` | Full / partial charge counters | count |
-| session | `7bb.6162.16` | LBC `2162` | Battery serial | string |
+| ~~session~~ | `7bb.6162.16` | LBC `2162` | Battery serial — **never logged** (identifying; excluded since 2026-12-11) | string |
 | session | `793.625062.24` | BCB `225062` | Mains ground resistance | Ohm |
 | session | `7ec.622006.24` | EVC `222006` | Odometer | km |
 
