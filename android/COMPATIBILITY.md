@@ -66,8 +66,8 @@ Physical only (needs the vLinker FS and the car); emulators SKIP.
 | B01 bench connect, session counters | PASS (2026-12-10, 115200 Bd) |
 | B02 permission denied on Connect | PASS (2026-12-10) |
 | B03 unplug while connected, reconnect | PASS (0.2.1; 0.2.0 reported the unplug as an I/O error) |
-| B04 car: live values, auto-detect | NOT TESTED |
-| B05 Data Logger with vehicle data, export | NOT TESTED |
+| B04 car: live values, auto-detect | PASS (2026-12-11, 0.2.1) |
+| B05 Data Logger with vehicle data, export | FAIL on 0.2.1 (logger refused the USB transport); fixed in 0.2.2, re-test pending |
 | B06 link loss during vehicle recording | NOT TESTED |
 | B07 redacted report with serial session block | PASS (during an open session; after-close not yet checked) |
 
@@ -122,8 +122,36 @@ redacted USB report (generated 2026-12-10T20:15:45Z), sent in the session chat.
   no exported report from 0.2.1 yet).
 - The line counters are totals since the app started, not per session. The
   diagnostics showed 92 after three sessions. 0.2.1 labels them that way.
-- Still NOT TESTED: other baud rates on a real connection, and all car tests
-  (B04–B06). No vehicle data
+- Still NOT TESTED: other baud rates on a real connection.
+
+### Owner car run 2026-12-11 — Renault Zoe Q90 (ZE40, 2017), ignition on, parked
+
+App `0.2.1-phase-b-debug`. Evidence: 9 screenshots (07:40–07:43 local time) and
+a redacted USB report (2026-12-11T06:41:18Z).
+
+- **B04 PASS.** Connected at 115200 Bd, car model Zoe Ph1. Live vehicle values
+  were shown, not demo:
+  - Dashboard: SOC 46 %, battery 2 °C, odometer, outside 3 °C, 0.4 kW;
+  - Battery: real SOC 53.16 %, user SOC 46.36 %, SOH 91 %, pack 352.5 V,
+    -1.0 A, 96 cell voltages 3.673–3.680 V;
+  - Driving: accelerator pedal, torques, trip B.
+  The report showed "lines sent 930; lines blocked by the read-only filter 0".
+  Cabin temperature showed "—"; the status line showed
+  `d:764.2121: empty/invalid answer: "NO DATA"`. That ECU (0x764) did not answer
+  with the car parked in this state. This is not a transport fault.
+- **B05 FAIL on 0.2.1.** Start under both Driving and Battery analysis was
+  refused with "unrecognised transport: declare source "simulated" explicitly".
+  The cause: the logger's source check (`detectSource` in
+  `js/logger/session.js`) knew only the Web Serial, BLE, WebSocket and Demo
+  transports. It refused to label the new Android USB transport as vehicle data,
+  which is the intended safe behaviour for an unknown source. Nothing was
+  recorded or mislabelled.
+  - Fixed in 0.2.2: `AndroidUsbTransport` is recognised as source `vehicle`.
+  - Also fixed in 0.2.2: its link-loss error codes (CLOSED, IO_ERROR,
+    NOT_CONNECTED) now count as transport failures, so a recording pauses on
+    link loss. READ_ONLY_BLOCKED and TIMEOUT do not count.
+  - Node test added; the re-test on the car is pending.
+- B06 not reached (needs a working recording). No vehicle data
   has been read yet: the bench run had no car attached.
 
 ## Owner report 2026-12-10 — Xiaomi 14T Pro (physical)

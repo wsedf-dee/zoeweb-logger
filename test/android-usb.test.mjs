@@ -97,3 +97,22 @@ test('write timeout and foreign/invalid messages are handled', async () => {
   for (const fn of ch.listeners) { fn({ data: 'not json' }); fn({ data: JSON.stringify({ v: 2, type: 'usb.data', data: 'x' }) }); }
   await assert.rejects(t.write('ati\r'), e => e.code === 'TIMEOUT');
 });
+
+test('logger: the Android USB transport is a vehicle source; its link-loss codes are transport failures', async () => {
+  const { detectSource, isTransportFailure, LoggerSession } = await import('../js/logger/session.js');
+  const { Poller } = await import('../js/core/poller.js');
+  const { loadDb } = await import('./helpers.mjs');
+  const t = new AndroidUsbTransport(115200, fakeChannel(adapter));
+  assert.equal(detectSource({ transport: t }), 'vehicle');
+  for (const code of ['CLOSED', 'IO_ERROR', 'NOT_CONNECTED']) assert.equal(isTransportFailure(new UsbTransportError('x', code)), true, code);
+  for (const code of ['READ_ONLY_BLOCKED', 'FORBIDDEN_SERVICE', 'TIMEOUT', null]) assert.equal(isTransportFailure(new UsbTransportError('x', code)), false, String(code));
+  // a recording over the USB transport starts and is labelled as vehicle data (was: "unrecognised transport")
+  await t.connect();
+  const elm = new Elm327(t);
+  await elm.init();
+  const poller = new Poller(await loadDb('ZOE'), elm);
+  const s = new LoggerSession({ poller, profile: 'driving', watchdogMs: 0 }).start();
+  assert.equal(s.lockedSource, 'vehicle');
+  s.stop();
+  await t.disconnect();
+});
