@@ -1,6 +1,6 @@
 # ZoeWeb Logger Android - later phases B, C and D
 
-**Reference only until Phase A is accepted.** Store in repository at `docs/ANDROID_PHASES_BCD.md`. Do not implement these features during Phase A. Android minimum API 26 (8.0); optimize for API 29+ (Android 10+). Maintain one shared diagnostic definition source and read-only safeguards.
+**Reference only until Phase A is accepted.** Store in repository at `docs/ANDROID_PHASES_BCD.md`. Do not implement these features during Phase A. Android minimum API 29 (Android 10; raised from API 26 by the owner on 2026-12-11). Maintain one shared diagnostic definition source and read-only safeguards.
 
 ## Phase B - native USB serial and ZoeWeb transport
 - After physically identifying the vLinker FS VID/PID, interfaces and compatible driver, open the USB serial port with user permission and test harmless ELM327 identification/read-only commands.
@@ -37,9 +37,8 @@ Three selectable modes, default **Mode 1**:
 
 ## Compatibility and acceptance matrix
 Record PASS/FAIL/SKIP/NOT TESTED and evidence per version in `android/COMPATIBILITY.md`:
-- **API 26-28:** minimum core compatibility, secondary optimization.
-- **API 29-36:** primary target and regression testing where environments are available.
-- **Below API 26:** unsupported.
+- **API 29-36:** supported; API 29 is the minimum and a priority gate, plus regression testing where environments are available.
+- **Below API 29:** unsupported (the APK does not install).
 
 Test groups: clean install/update; offline Demo; persistent storage/export; USB discovery/permission; physical serial/vehicle reads; screen-off 30/120 minutes; crash/recovery; battery cutoff and 5% emergency flush; full storage; Drive offline queue/live updates/OAuth/backup; FGS and notification permissions; UI, WebView version and thermal/battery impact. Mark physical USB/screen-off cases NOT TESTED when no device is available; do not manufacture test evidence. Cloud/CI runs cover builds and unit tests only; device and emulator cases are run by the owner (natural hardware gate, not a failure).
 

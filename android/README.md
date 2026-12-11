@@ -51,14 +51,14 @@ Web tests (from the repository root): `npm test`, `npm run test:browser`,
 2. `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`
    (or copy the APK to the phone and open it; allow "install unknown apps").
 
-## Emulator gates (API 29 and API 26)
+## Emulator gate (API 29)
 
 Emulators have no USB host and no vLinker, so they test the WebView app only.
 
 1. In Android Studio open the Device Manager → Create Virtual Device.
    - Pick a phone, e.g. Pixel 4.
-   - System image: API 29 (Android 10), then a second one with API 26
-     (Android 8.0), x86_64.
+   - System image: API 29 (Android 10), x86_64. This is the minimum supported
+     version (`minSdk 29`). A second emulator with API 35 or 36 is optional.
    - Prefer images marked "Google Play": their WebView can be updated from the
      Play Store. Images without Play keep the WebView they shipped with.
 2. Start the emulator, then install the APK: drag and drop it onto the window,
@@ -71,7 +71,7 @@ Emulators have no USB host and no vLinker, so they test the WebView app only.
 4. Run T01–T12 as on the phone. For T03 turn on airplane mode in the emulator.
    T12 shows "no USB host support" or "No USB devices attached".
 5. SKIP on emulators: T13–T15 and B01–B07 (they need the adapter).
-6. Record each result in `COMPATIBILITY.md` (API 29 / API 26 columns). Mark
+6. Record each result in `COMPATIBILITY.md` (E29 column, or the optional newer one). Mark
    the result as emulator and give the system image name, the WebView version
    and the date. A screenshot per failure is enough evidence.
 

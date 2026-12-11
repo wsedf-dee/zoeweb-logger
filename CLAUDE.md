@@ -28,10 +28,10 @@ Read the relevant files directly; this map only says where things are. Keep it u
 - Android app: `android/` (`README.md` build + T01-T15 steps, `COMPATIBILITY.md`, `BASELINE.md`). Kotlin in `android/app/src/main/java/io/github/wsedfdee/zoeweblogger/`: `MainActivity.kt`, `web/` (origin + URL policy), `export/` (SAF export channel), `usb/` (USB Diagnostics), `serial/` (Phase B: native read-only filter `ReadOnlyFilter.kt`, `SerialSession.kt` (the only path to the port), `SerialBridge.kt` (`ZoeWebUsb` channel, USB open/close), `SerialProtocol.kt`). JS side of the USB transport: `js/platform/android-usb.js` (tests `test/android-usb.test.mjs`). Shared read-only vectors: `test/fixtures/readonly-filter-vectors.json` (Node: `test/readonly-filter-vectors.test.mjs`, JVM: `ReadOnlyFilterTest.kt`). Web source is copied in at build time by the `copyWebAssets` Gradle task, never duplicated.
 
 ## Android support
-- `minSdk 26` (Android 8.0). Prioritize performance and testing on Android 10 / API 29 and newer; Android 8-9 must pass core compatibility tests. Below Android 8 is unsupported.
+- `minSdk 29` (Android 10), decided by the owner on 2026-12-11; Android 8-9 (API 26-28) support was dropped. Below Android 10 is unsupported and the APK does not install there. Do not add code paths or tests for API < 29.
 - Select current supported `compileSdk`/`targetSdk` independently of `minSdk`; use API-level guards and correct permission rules. Pin dependencies (including `usb-serial-for-android`) and check their minimum SDKs.
 - `targetSdk 35+` enforces edge-to-edge: apply system bar / display cutout insets to the WebView container so no UI is hidden behind status or navigation bars.
-- Maintain `android/COMPATIBILITY.md`: API 26, 28, 29, 30, 31/32, 33, 34, 35, 36 as available; mark each check PASS/FAIL/SKIP/NOT TESTED, distinguishing emulator from physical device. Priority gates: Xiaomi physical device, API 29 emulator, API 26 emulator. Do not claim unsupported devices tested.
+- Maintain `android/COMPATIBILITY.md`: API 29, 30, 31/32, 33, 34, 35, 36 as available; mark each check PASS/FAIL/SKIP/NOT TESTED, distinguishing emulator from physical device. Priority gates: Xiaomi physical device (API 36) and the API 29 emulator (minimum supported version). A recent-API emulator (35 or 36) is optional. Do not claim unsupported devices tested.
 
 ## Phase A (done, PR #3): implement only
 1. Create a Kotlin Android Studio/Gradle project under `android/` producing an installable debug APK; keep the web/standalone build working. Copy web assets into the APK with a Gradle task from the existing source tree; do not commit a duplicated copy of the web source.
@@ -79,7 +79,7 @@ Source requirements: `docs/ANDROID_PHASES_BCD.md`, Phase B. Device facts come on
 
 ## Test environments and evidence
 - Cloud/CI containers are expected to run: Node tests, standalone build, Android unit tests, lint and the debug APK build. Emulator and physical-device cases (T01-T15) are expected to stay **NOT TESTED** there; this is the natural hardware gate, not an omission or failure.
-- The owner runs T01-T15 on the Xiaomi 14T Pro and on emulators (API 29, API 26 at least) and records results with evidence (device, Android/HyperOS version, WebView version, date, screenshots/logs) in `android/COMPATIBILITY.md`.
+- The owner runs T01-T15 on the Xiaomi 14T Pro and on the API 29 emulator at least and records results with evidence (device, Android/HyperOS version, WebView version, date, screenshots/logs) in `android/COMPATIBILITY.md`.
 - Phase A test cases:
   - T01 Install debug APK (clean install) and launch
   - T02 Update install over a previous debug build keeps data

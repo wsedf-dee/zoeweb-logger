@@ -11,10 +11,10 @@ android {
 
     defaultConfig {
         applicationId = "io.github.wsedfdee.zoeweblogger"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.2.3-phase-b"
+        versionCode = 8
+        versionName = "0.2.4-phase-b"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
