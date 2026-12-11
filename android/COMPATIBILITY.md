@@ -421,3 +421,28 @@ recording 15:46:47Z.
       the storage provider allows it.
   - Node test with quote-heavy JSONL and emoji added. The re-test on the phone
     is pending: export the 15:46:47Z recording again as JSONL.
+
+## Owner charging run 2026-12-11 16:03 UTC — recording made with 0.2.5 (`5be18bf-android`)
+
+Evidence: the JSONL export of Charging recording 16:03:59Z, with 243 lines:
+the manifest, 221 samples and 21 events. This matches the manifest's
+committed counts, so the export is complete.
+
+- **Charging profile with vehicle data: PASS.**
+  - 221 samples, source `vehicle`. 219 are `ok`; 2 are `unavailable` ("Time to
+    full", the car gave no value).
+  - No read errors. The guard warning that BCB-OBC is "session required" was
+    logged; the reads still answered without a diagnostic session.
+  - No battery serial number.
+- **Link loss while the app was in the background: PASS.**
+  - The unplug was detected at 16:15:11.304Z as `transport_disconnected`,
+    then a pause.
+  - The recording was stopped without resume, marked INCOMPLETE with the loss
+    time. 1 acquisition in flight at the loss was discarded and reported
+    (`dataLoss.complete: false`, "1 acquisitions discarded after a transport
+    change/disconnect"). This is the honest marking the logger is meant to give.
+- **Background limit (Phase C scope):** the app was in the background for 632 s
+  of about 11.5 min (5 host gaps, the longest from 16:06:47Z to 16:14:10Z), and
+  nothing was recorded in those gaps. Charging sessions are where this matters
+  most. Recording in the background or with the screen off needs the Phase C
+  foreground service. Until then the app has to stay on screen.
