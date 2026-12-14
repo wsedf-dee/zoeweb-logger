@@ -470,7 +470,14 @@ and the events CSV of Driving recording 05:29:02Z, shared in the session chat
 
 ## Phase C A/B spike 2026-12-14 — Xiaomi 14T Pro (API 36), WebView 158.0.8127.92, spike build `6228179`
 
-Evidence: two spike CSV files (timing and counts only), shared in the session chat (not committed). Bench setup: vLinker FS on OTG, no car, screen off for the whole run. Probe B sent `atrv` once per second through `SerialSession` / `ReadOnlyFilter`. HyperOS battery settings of the spike app were not reported.
+Evidence: two spike CSV files (timing and counts only), shared in the session chat (not committed). Bench setup: vLinker FS on OTG, no car, screen off for the whole run. Probe B sent `atrv` once per second through `SerialSession` / `ReadOnlyFilter`.
+
+HyperOS settings (owner screenshots, 17:35–17:37 local time, after the runs):
+- **Phone battery mode:** "Kiegyensúlyozott" (Balanced).
+- **App battery saver:** the HyperOS default, "Akkumulátorkímélő (ajánlott)" (battery saver, recommended), not "Nincs korlátozás" (no restrictions).
+
+  The screen shows the app label "ZoeWeb Logger", which the spike build shares with the normal app. The usage it reports matches the wake-lock run: awake time 28 min 28 s, CPU 1 min 11 s, 0.57 % of energy. It is therefore taken to be the spike app.
+- So run 2 passed **without** any special battery exemption. Whether longer runs (C03, 120 min) need "no restrictions" is still open.
 
 | Run | Duration | Probe B prompts | Rate | Timeouts / rejected | Worst scheduling delay | Request round trip | Doze active |
 |---|---|---|---|---|---|---|---|
