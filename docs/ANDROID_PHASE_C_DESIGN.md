@@ -1,6 +1,6 @@
-# Android Phase C — design note (DRAFT, awaiting owner approval)
+# Android Phase C — design note
 
-Status: **draft for review**. Per `CLAUDE.md` Phase C rule 1, no native storage or acquisition code is written until the owner approves this note in the conversation. Decisions the owner must take are collected in [section 9](#9-decisions-for-the-owner).
+Status: **approved by the owner on 2026-12-14** (Phase C rule 1 of `CLAUDE.md`). The owner's decisions are in [section 9](#9-owner-decisions-2026-12-14). Implementation follows B2, after the A/B spike of [section 11](#11-ab-spike-throw-away).
 
 Baseline: `main` at `b1b929d` (Phase A + B merged). Source requirements: `docs/ANDROID_PHASES_BCD.md`, Phase C.
 
@@ -129,7 +129,7 @@ The service runs the request loop itself. JS keeps the screens and, depending on
 - It is exactly the "fork the JS diagnostic engine" that `CLAUDE.md` forbids without an owner decision.
 - Size: large.
 
-**Variant B2 — native acquisition, raw-first; decoding stays in JS (recommended B variant).**
+**Variant B2 — native acquisition, raw-first; decoding stays in JS (chosen).**
 
 - **The service stores raw responses only.** One row per completed job:
   - session, seq, job key;
@@ -171,15 +171,15 @@ The service runs the request loop itself. JS keeps the screens and, depending on
 
 `SerialSession.write()` → `ReadOnlyFilter.checkText()` stays the only write path, unchanged. `SerialStatus` counters stay process-wide and keep showing in USB Diagnostics and in the redacted report.
 
-### 3.4 Recommendation
+### 3.4 Decision: B2, after an A/B spike
 
-**B2, after a short A/B spike on the Xiaomi.** The spike needs no storage code. It is one throw-away debug build with an FGS that:
+The owner chose **B2**, preceded by a short A/B spike on the Xiaomi (section 11). The spike needs no storage code. It is one throw-away debug build with an FGS that:
 - (a) keeps a detached WebView polling Demo-free timers and logs their lateness;
 - (b) runs a minimal native loop of `ati` / `atrv` lines through `SerialSession`.
 
 Both run for 30 min with the screen off, so the owner sees both numbers before deciding.
 
-Even if A passes the spike, B2 is recommended. A's result can change with any WebView update, and B2 meets the requirement's wording ("native service owns scheduling, timestamps, acquisition"). B2 does this without forking the decode semantics. A is the fallback if the owner prefers the smallest change.
+B2 stays the plan even if A passes the spike: A's result can change with any WebView update, while B2 meets the requirement's wording ("native service owns scheduling, timestamps, acquisition") without forking the decode semantics. The spike measures whether the native loop works with the screen off and whether it needs the wake lock; its A half is recorded for reference.
 
 ## 4. Stop and recovery state machine
 
@@ -214,7 +214,6 @@ INTERRUPTED: assigned only by recovery, never by a running process (4.6)
   - `battery_threshold`, `battery_critical`;
   - `storage_low`, `storage_error`;
   - `service_destroyed`;
-  - `paused_too_long` (optional, see 9).
 
 ### 4.3 Triggers and transitions
 
@@ -372,17 +371,15 @@ test/fixtures/scheduler-vectors.json, elm-transcripts/…    (B) shared JS/JVM v
 - validated JSON with size limits;
 - no ELM or ECU text accepted, only a structured `JobPlan` that is validated natively.
 
-## 9. Decisions for the owner
+## 9. Owner decisions (2026-12-14)
 
-1. **Acquisition:** B2 (recommended), B1 or A. Also whether to run the short A/B spike first (recommended; a throw-away debug build, no storage code).
-2. **Deviation:** for A only, accept that request scheduling stays in JS, which deviates from the wording of `ANDROID_PHASES_BCD.md`.
-3. **Live screens during a native recording (B):** "plan fields only" first, with UI-only extra jobs later. The alternative is UI-only jobs from the start.
-4. **Notification permission denied (API 33+):**
-   - (a) allow recording with a persistent in-app warning that there is no notification, so Stop is only possible in the app (recommended);
-   - (b) refuse Start.
-5. **Long pause after link loss:** whether a recording paused by link loss should stop automatically after N minutes (`paused_too_long`), or wait for the user as today.
-6. **Migrated IndexedDB copies:** keep them until a later reviewed "free old storage" action (recommended), or delete them after verification.
-7. **Storage limits:** 200 MB free to start, 50 MB reserve.
+1. **Acquisition: B2**: native acquisition, raw-first; decoding stays in JS through `fields.js`. A short A/B spike on the Xiaomi comes first (section 11): a throw-away build with no recording-storage code.
+2. **Deviation for A:** not relevant, since A is not chosen.
+3. **Live screens during a native recording:** "plan fields only" in the first round. UI-only extra jobs may come later, as a separately reviewed change.
+4. **Notification permission denied (API 33+):** option (a). Recording is allowed, with a persistent in-app warning that there is no notification and that Stop is only possible in the app.
+5. **Long pause after link loss:** no automatic stop. The recording stays PAUSED until the user confirms resume or stops it, as today. Battery and storage stops still apply while paused.
+6. **Migrated IndexedDB copies:** kept, read-only, until a later, separately reviewed "free old storage" step.
+7. **Storage limits:** 200 MB free space to start, 50 MB reserve while recording.
 
 ## 10. Test mapping
 
@@ -400,3 +397,24 @@ test/fixtures/scheduler-vectors.json, elm-transcripts/…    (B) shared JS/JVM v
 | C12 API 29 | build + lint | API 29 emulator, Demo |
 
 Mocks and unit tests establish logic only. Screen-off recording is reported as verified only after the owner's physical 30 and 120 min runs.
+
+## 11. A/B spike (throw-away)
+
+Purpose: before any recording code, measure on the Xiaomi (HyperOS 3, API 36) with the screen off:
+- (A) whether a WebView that is detached from any window keeps its JS timers and message handling running;
+- (B) whether a native loop of read-only identification requests through `SerialSession` keeps its cadence;
+- whether (B) needs a partial wake lock.
+
+Rules:
+- **Separate build type `spike`**, application id `io.github.wsedfdee.zoeweblogger.spike`, so it installs next to the normal app and cannot touch its data. Its code lives only in `android/app/src/spike/`. The `debug` and `release` builds do not contain it.
+- **It is removed before the Phase C PR**, or kept out of it. It is never merged as product code.
+- **Only identification requests:** `atrv` (adapter supply voltage), sent once per second through `SerialSession.write()`, so `ReadOnlyFilter` still checks every line. No ECU request, no CAN data line, no ELM init.
+- **The result file holds timing and counts only:** per 10 s bucket, the screen state, the timer lateness, the message round trips, the request round trips and the timeouts. No response contents (not even the voltage) and no USB serial number. The owner exports it through the system document picker.
+- **No recording-storage code:** the spike writes one app-private log file and nothing else.
+- **Foreground service** of type `connectedDevice` with a Stop action; started from the spike screen with the adapter attached and permitted.
+
+Runs requested from the owner, bench (adapter on OTG, no car needed), screen off the whole time:
+1. 30 min without wake lock;
+2. 30 min with a partial wake lock.
+
+The evidence is recorded in `android/COMPATIBILITY.md` as spike results, not as C02/C03.
