@@ -82,6 +82,10 @@ class ExportChannel(private val activity: ComponentActivity) {
             ExportProtocol.parse(message.data)
         } catch (e: ExportProtocol.ProtocolException) {
             Log.w(TAG, "rejected message: ${e.message}")
+            // Only one export runs at a time: a rejected message during it (e.g. a chunk
+            // over the size limit) must fail that export at once, with an error to the
+            // page and the partial file removed, instead of leaving it waiting.
+            active?.let { fail(it, "export message rejected: ${e.message}") }
             return
         }
         when (msg) {

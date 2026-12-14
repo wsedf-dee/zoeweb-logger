@@ -26,6 +26,7 @@ import androidx.webkit.WebViewCompat
 import io.github.wsedfdee.zoeweblogger.BuildConfig
 import io.github.wsedfdee.zoeweblogger.Insets
 import io.github.wsedfdee.zoeweblogger.R
+import io.github.wsedfdee.zoeweblogger.serial.SerialStatus
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.Executors
@@ -89,7 +90,7 @@ class UsbDiagnosticsActivity : AppCompatActivity() {
         ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         if (!hasUsbHost()) status("This phone reports no USB host (OTG) support. Demo mode still works.")
-        else status("No serial port is opened and nothing is sent. Plug in the adapter via USB-C OTG.")
+        else status("This view only reads USB descriptors and never opens a port. Plug in the adapter via USB-C OTG.")
         refresh()
     }
 
@@ -119,6 +120,7 @@ class UsbDiagnosticsActivity : AppCompatActivity() {
 
     private fun refresh() {
         devicesView.removeAllViews()
+        devicesView.addView(text(UsbReport.serialStatus(SerialStatus.snapshot).trimEnd()))
         val list = snapshots()
         if (list.isEmpty()) {
             devicesView.addView(text(if (hasUsbHost()) "No USB devices attached." else "USB host not available."))
@@ -136,7 +138,7 @@ class UsbDiagnosticsActivity : AppCompatActivity() {
         }
     }
 
-    /** Asks the user for access. Granting it does NOT open the device in Phase A. */
+    /** Asks the user for access. Granting it does not open the device; only the Connect button of the web app does. */
     private fun requestPermission(device: UsbDevice) {
         val m = usbManager ?: return
         // explicit (package-scoped) intent; the system must add extras, so mutable on API 31+
@@ -164,7 +166,7 @@ class UsbDiagnosticsActivity : AppCompatActivity() {
 
     /** Opt-in: the user sees the exact redacted text before choosing to save it. */
     private fun previewReport() {
-        val report = UsbReport.redactedReport(environment(), snapshots(), Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
+        val report = UsbReport.redactedReport(environment(), snapshots(), Instant.now().truncatedTo(ChronoUnit.SECONDS).toString(), SerialStatus.snapshot)
         lastReport = report
         AlertDialog.Builder(this)
             .setTitle(R.string.report_preview_title)

@@ -1,4 +1,4 @@
-# ZoeWeb Logger — Android app (Phase A)
+# ZoeWeb Logger — Android app (Phase A + Phase B in progress)
 
 The Android app shows the existing ZoeWeb web app (repository root) in a
 locked-down WebView, plus a native USB Diagnostics view. Rules and scope:
@@ -51,6 +51,45 @@ Web tests (from the repository root): `npm test`, `npm run test:browser`,
 2. `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`
    (or copy the APK to the phone and open it; allow "install unknown apps").
 
+## Emulator gate (API 29)
+
+Emulators have no USB host and no vLinker, so they test the WebView app only.
+
+1. In Android Studio open the Device Manager → Create Virtual Device.
+   - Pick a phone, e.g. Pixel 4.
+   - System image: API 29 (Android 10), x86_64. This is the minimum supported
+     version (`minSdk 29`). A second emulator with API 35 or 36 is optional.
+   - Prefer images marked "Google Play": their WebView can be updated from the
+     Play Store. Images without Play keep the WebView they shipped with.
+2. Start the emulator, then install the APK: drag and drop it onto the window,
+   or run `adb install -r app-debug.apk`.
+3. Note the WebView version: Settings → Apps → "Android System WebView"
+   (on some images "Chrome") → version.
+   - If the app shows its "WebView not supported" message, record that as the
+     result for this WebView version.
+   - Then update WebView from the Play Store and run the tests again.
+4. Run T01–T12 as on the phone. For T03 turn on airplane mode in the emulator.
+   T12 shows "no USB host support" or "No USB devices attached".
+5. SKIP on emulators: T13–T15 and B01–B07 (they need the adapter).
+6. Record each result in `COMPATIBILITY.md` (E29 column, or the optional newer one). Mark
+   the result as emulator and give the system image name, the WebView version
+   and the date. A screenshot per failure is enough evidence.
+
+## Phase B device test steps (B01–B07)
+
+Phase B adds the read-only USB transport. Test on the bench (adapter only, no car)
+first; take it to the car only after B01–B03 pass. Every line the app sends to the
+adapter passes the native read-only filter; USB diagnostics (⋮ menu) shows the
+session state, the number of lines sent and the number of lines blocked.
+
+- **B01** Plug the vLinker FS in via USB-C OTG. Settings → Connection → "USB adapter via OTG (ELM327, read-only)", baud 115200. Press Connect; the first time Android asks for USB access → OK. Expected: "Connected — USB vLinker FS (FtdiSerialDriver) @ 115200 Bd". Then ⋮ → USB diagnostics: "Serial session: OPEN …", lines sent > 0, lines blocked 0. (If Connect fails with no answer, try another baud rate and note which works.)
+- **B02** Unplug/replug, press Connect and choose "Mégse/Cancel" in the dialog: a clear permission error, nothing opened; switching to Demo still works.
+- **B03** While connected, unplug the adapter: status "USB adapter disconnected (detached)"; USB diagnostics shows "closed (detached)" (from 0.2.1; 0.2.0 showed "error: USB get_status request failed"). Plug in, Connect again: works.
+- **B04** In the car, ignition on (not driving): Connect; auto-detect should report the Zoe Ph1 database; dashboard values come from the car. Note SOC/12 V against the car's own display.
+- **B05** Data Logger, profile Driving or Battery, Start → Pause → Resume → Stop. Export JSONL/CSV: `sources` = vehicle, `containsVehicleData: true`. USB diagnostics: lines blocked still 0 (if not, note the "Last blocked" line).
+- **B06** During a vehicle recording, unplug the adapter: recording PAUSED; Resume asks to reconnect and confirm; the recording ends INCOMPLETE with the loss time.
+- **B07** Export the redacted USB report after B05: it shows the serial session block and still no USB serial number.
+
 ## Device test steps (T01–T15)
 
 Record every result with evidence in `COMPATIBILITY.md`. The app version and
@@ -70,6 +109,6 @@ WebView version are shown in the USB report (step T15).
 - **T12** Toolbar overflow (⋮) → USB diagnostics with nothing attached: "No USB devices attached" (or "USB host not available").
 - **T13** Plug the vLinker FS via USB-C OTG while the USB view is open: status "Attached: 0x….:0x….", the device block shows VID:PID, interfaces/endpoints and the driver line ("candidate … — UNVERIFIED, not opened" or "no … driver matches"). Unplug: "Detached", the block disappears. Copy the real values into `COMPATIBILITY.md` (they are the first verified vLinker IDs).
 - **T14** Press "Request USB permission": deny once (status "Permission denied"), then grant (status "Permission granted", button disabled). Granting must not make the adapter's LEDs show traffic: nothing is opened or sent.
-- **T15** "Export redacted report…": the preview shows the exact text; it contains "Serial number: not read (privacy)" and "No serial port was opened". Save it and attach it to the COMPATIBILITY evidence.
+- **T15** "Export redacted report…": the preview shows the exact text; it contains "Serial number: not read (privacy)" and "Serial session: no serial port has been opened since the app started" (before any USB Connect). Save it and attach it to the COMPATIBILITY evidence.
 
 Useful logs: `adb logcat -s ExportChannel chromium` while testing exports.

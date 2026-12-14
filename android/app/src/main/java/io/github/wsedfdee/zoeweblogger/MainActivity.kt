@@ -17,19 +17,22 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.webkit.WebViewAssetLoader
 import io.github.wsedfdee.zoeweblogger.export.ExportChannel
+import io.github.wsedfdee.zoeweblogger.serial.SerialBridge
 import io.github.wsedfdee.zoeweblogger.usb.UsbDiagnosticsActivity
 import io.github.wsedfdee.zoeweblogger.web.LocalOrigin
+import io.github.wsedfdee.zoeweblogger.web.LocalWebChromeClient
 import io.github.wsedfdee.zoeweblogger.web.LocalWebViewClient
 
 /**
  * Hosts the bundled ZoeWeb web app in a locked-down WebView.
- * Phase A: Demo mode, Data Logger with IndexedDB history, SAF export.
- * No serial port, no vehicle transport, no network access.
+ * Demo mode, Data Logger with IndexedDB history, SAF export, and (Phase B) the
+ * read-only USB serial transport [SerialBridge]. No network access.
  */
 class MainActivity : AppCompatActivity() {
 
     private var webView: WebView? = null
     private var exportChannel: ExportChannel? = null
+    private var serialBridge: SerialBridge? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,6 +86,8 @@ class MainActivity : AppCompatActivity() {
             cacheMode = WebSettings.LOAD_NO_CACHE
         }
         wv.webViewClient = LocalWebViewClient(assetLoader, ::openExternal)
+        // without this, confirm() returns false silently (e.g. "Resume (confirm)", deleting recordings)
+        wv.webChromeClient = LocalWebChromeClient(this)
         wv.setDownloadListener { _, _, _, _, _ ->
             Toast.makeText(this, R.string.no_downloads, Toast.LENGTH_LONG).show()
         }
@@ -90,6 +95,7 @@ class MainActivity : AppCompatActivity() {
         val channel = ExportChannel(this)
         check(channel.attach(wv)) { "export channel unavailable" }
         exportChannel = channel
+        serialBridge = SerialBridge(this).also { it.attach(wv) }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -126,6 +132,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         exportChannel?.close()
+        serialBridge?.close()
         webView?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.destroy()

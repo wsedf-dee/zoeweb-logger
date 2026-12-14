@@ -28,6 +28,7 @@ import { RingBuffer } from './buffer.js';
 import { samplesToCsv, eventsToCsv, toJsonl, suggestFileName } from './serialize.js';
 import { DemoTransport } from '../device/demo.js';
 import { SerialTransport, BleTransport, WsTransport } from '../device/transport.js';
+import { AndroidUsbTransport } from '../platform/android-usb.js';
 
 export const SOURCES = Object.freeze(['vehicle', 'demo', 'simulated']);
 export const QUALITIES = Object.freeze(['ok', 'unavailable', 'not_decoded', 'error']);
@@ -42,6 +43,8 @@ export function detectSource(elm) {
   if (!t) return null;
   if (t instanceof DemoTransport) return 'demo';
   if (t instanceof SerialTransport || t instanceof BleTransport || t instanceof WsTransport) return 'vehicle';
+  // Android app: a real ELM327 adapter on USB OTG behind the native read-only filter
+  if (t instanceof AndroidUsbTransport) return 'vehicle';
   return null;
 }
 
@@ -53,7 +56,14 @@ export function detectSource(elm) {
  * timeouts…) has name 'Error' and never matches.
  */
 export const TRANSPORT_ERROR_NAMES = Object.freeze(['NetworkError', 'UnknownError', 'InvalidStateError', 'NotFoundError', 'NotReadableError']);
-export const isTransportFailure = err => !!err && typeof err === 'object' && TRANSPORT_ERROR_NAMES.includes(err.name);
+/**
+ * Android USB transport (js/platform/android-usb.js): these codes mean the
+ * adapter link is gone. READ_ONLY_BLOCKED and TIMEOUT are not link failures.
+ */
+export const USB_LINK_FAILURE_CODES = Object.freeze(['CLOSED', 'IO_ERROR', 'NOT_CONNECTED']);
+export const isTransportFailure = err => !!err && typeof err === 'object' && (
+  TRANSPORT_ERROR_NAMES.includes(err.name) ||
+  (err.name === 'UsbTransportError' && USB_LINK_FAILURE_CODES.includes(err.code)));
 
 /** Pause reasons caused by the link (as opposed to the user). */
 export const LINK_PAUSE_REASONS = Object.freeze(['transport_disconnected', 'transport_replaced', 'transport_failure']);

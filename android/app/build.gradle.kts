@@ -11,10 +11,10 @@ android {
 
     defaultConfig {
         applicationId = "io.github.wsedfdee.zoeweblogger"
-        minSdk = 26
+        minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.2-phase-a"
+        versionCode = 10
+        versionName = "0.2.6-phase-b"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -45,6 +45,12 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = false
+        // shared read-only vectors, also checked by the Node tests (test/readonly-filter-vectors.test.mjs)
+        unitTests.all { test ->
+            val vectors = rootProject.file("../test/fixtures/readonly-filter-vectors.json")
+            test.inputs.file(vectors)
+            test.systemProperty("zoeweb.readonlyVectors", vectors.absolutePath)
+        }
     }
 }
 

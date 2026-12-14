@@ -95,3 +95,19 @@ test('unknown profile and unknown SID in a custom profile are refused', () => {
   const write = { id: 'w', car: 'ZOE', entries: [{ sid: '7bb.6141.16', tier: 'fast' }] };
   assert.equal(resolveProfile(write, db).entries.length, 1);
 });
+
+test('the battery serial number (LBC 2162) is never recorded, by any profile', async () => {
+  const { IDENTIFYING_DATA } = await import('../js/logger/profiles.js');
+  const db = await loadDb('ZOE');
+  for (const [id, p] of Object.entries(PROFILES)) {
+    assert.ok(!p.entries.some(en => en.sid.startsWith('7bb.6162.')), `${id} lists a 2162 field`);
+    const r = resolveProfile(id, db, { strict: false });
+    assert.ok(![...r.jobs.keys()].includes('d:7bb.2162'), `${id} polls 2162`);
+  }
+  // a custom profile that asks for it: rejected (strict throws, non-strict drops it)
+  const custom = { id: 'custom', car: 'ZOE', entries: [{ sid: '7bb.6162.16', tier: 'session' }, { sid: '7bb.6103.192', tier: 'medium' }] };
+  assert.throws(() => resolveProfile(custom, db), /identifying data/);
+  const r = resolveProfile(custom, db, { strict: false });
+  assert.deepEqual(r.rejected.map(x => [x.sid, x.code]), [['7bb.6162.16', IDENTIFYING_DATA]]);
+  assert.deepEqual(r.entries.map(x => x.sid), ['7bb.6103.192']);
+});

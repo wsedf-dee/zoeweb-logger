@@ -28,25 +28,25 @@ Columns: **Xiaomi** = Xiaomi 14T Pro, Xiaomi HyperOS 3.0.307.0.WNNEUXM.C07,
 Android 16 (API 36, build BP2A.250605.031.A3, security patch 2026-10-01),
 physical, priority gate; WebView `com.google.android.webview` 158.0.8127.92 (from the USB report); tested builds
 `0.1.0-phase-a` (`d15a630-dirty-android`), `0.1.1-phase-a` (`d1d4240-android`) and `0.1.2-phase-a` (`e0c873c-android`), owner, 2026-12-10;
-**E29** / **E26** = API 29 / API 26 emulators (priority gates); others as available.
+**E29** = API 29 emulator (minimum supported version, priority gate); others as available. API 26/28 columns were removed when `minSdk` became 29 (owner decision, 2026-12-11).
 
-| Case | Xiaomi (phys.) | E26 | E28 | E29 | E30 | E31/32 | E33 | E34 | E35 | E36 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| T01 clean install + launch | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T02 update install keeps data | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T03 offline launch (airplane mode) | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T04 Demo live values, labeled demo | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T05 Logger start/pause/stop (Demo) | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T06 history survives rotation | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T07 history survives force-stop | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T08 CSV export via SAF, opens | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T09 JSONL export via SAF, opens | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T10 external links → browser | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T11 write screens hidden | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T12 USB view, nothing attached | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
-| T13 vLinker FS attach/detach | PASS | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
-| T14 USB permission grant/deny | PASS | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
-| T15 redacted report, no port opened | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| Case | Xiaomi (phys.) | E29 | E30 | E31/32 | E33 | E34 | E35 | E36 |
+|---|---|---|---|---|---|---|---|---|
+| T01 clean install + launch | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T02 update install keeps data | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T03 offline launch (airplane mode) | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T04 Demo live values, labeled demo | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T05 Logger start/pause/stop (Demo) | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T06 history survives rotation | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T07 history survives force-stop | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T08 CSV export via SAF, opens | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T09 JSONL export via SAF, opens | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T10 external links → browser | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T11 write screens hidden | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T12 USB view, nothing attached | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
+| T13 vLinker FS attach/detach | PASS | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
+| T14 USB permission grant/deny | PASS | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) | SKIP (no USB) |
+| T15 redacted report, no port opened | PASS | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED |
 
 T13/T14 need a physical USB device; on plain emulators they are SKIP unless USB
 passthrough is configured (then record it as such).
@@ -56,6 +56,135 @@ by the app's own USB Diagnostics view (T13, 2026-12-10, below). Serial
 communication through the adapter (port open, ELM327) is **UNVERIFIED** until
 Phase B. Do not copy IDs into this file from anywhere but the app's own USB
 Diagnostics view.
+
+## Phase B matrix (B01–B07, `0.2.0-phase-b`)
+
+Physical only (needs the vLinker FS and the car); emulators SKIP.
+
+| Case | Xiaomi (phys.) |
+|---|---|
+| B01 bench connect, session counters | PASS (2026-12-10, 115200 Bd) |
+| B02 permission denied on Connect | PASS (2026-12-10) |
+| B03 unplug while connected, reconnect | PASS (0.2.1; 0.2.0 reported the unplug as an I/O error) |
+| B04 car: live values, auto-detect | PASS (2026-12-11, 0.2.1) |
+| B05 Data Logger with vehicle data, export | PASS (0.2.2; FAIL on 0.2.1, logger refused the USB transport) |
+| B06 link loss during vehicle recording | PASS (0.2.5: pause, INCOMPLETE marking, confirmed resume; 0.2.4 failed the confirmation) |
+| B07 redacted report with serial session block | PASS (during an open session; after-close not yet checked) |
+
+Automated Phase B checks (cloud, 2026-12-10, no device):
+- native filter vs. shared vectors (JVM);
+- `SerialSession` never writes blocked text to the port (JVM, fake port);
+- JS transport protocol (Node, fake channel);
+- web app connected over a simulated `ZoeWebUsb` in desktop Chromium, where every line sent matched the filter grammar.
+
+None of these are hardware tests.
+
+### Owner bench run 2026-12-10 — Xiaomi 14T Pro + vLinker FS (physical, no car)
+
+App `0.2.0-phase-b-debug`, Android 16 (API 36), WebView
+`com.google.android.webview` 158.0.8127.92. Evidence: 3 screenshots and a
+redacted USB report (generated 2026-12-10T20:15:45Z), sent in the session chat.
+
+- **B01 PASS.** Connection "USB adapter via OTG", 115200 Bd. The status line
+  read "Connected — USB vLinker FS (FtdiSerialDriver) @ 115200 Bd". The app
+  shows this only after `Elm327.init` received `OK` for every init command,
+  so the adapter answered over the serial link at 115200 Bd. USB diagnostics
+  showed "Serial session: OPEN, device 0x0403:0x6015 @ 115200 Bd" and
+  "Lines sent: 46; lines blocked by the read-only filter: 0" (label of build 0.2.0).
+- **B07 PASS** for a report taken during an open session. The report has the
+  serial session block (state, device, baud, lines sent/blocked). It contains
+  no USB serial number ("not read (privacy)") and no phone identifiers. A
+  report after the session closes has not been checked yet.
+- Earlier round, same day (19:19–19:22 UTC): the owner changed the baud
+  setting (9600 and others) without pressing Connect. The four reports from
+  that round correctly say no serial port was opened. Grant, deny and detach
+  in USB diagnostics behaved as in T13/T14. That round is not a B01–B03 result.
+- Same evening, 21:19–21:21 local time, 8 screenshots in time order:
+  - unplug during the 21:15 session;
+  - **B02 PASS:** Connect with permission refused gave "Connection failed: USB
+    permission denied for the adapter", nothing was opened, and Demo then
+    connected ("Connected — Demo (simulated Zoe)");
+  - reconnect at 115200 Bd: "Connected — USB vLinker FS (FtdiSerialDriver)";
+  - unplug again, diagnostics, plug in, connect once more: "Connected" again.
+- **B03 PASS, with a finding.** Every unplug closed the session, the app
+  returned to Connect, and Connect worked again after plugging back in.
+  The finding: status and diagnostics said "closed (error: USB get_status
+  request failed)" instead of "detached". The cause is that the read loop
+  fails a moment before Android delivers the DETACHED broadcast. 0.2.1 waits
+  600 ms after an I/O error; if the adapter is gone by then, the session closes
+  as "detached".
+- **B03 re-test on 0.2.1: PASS** (21:29–21:30 local time, 4 screenshots).
+  Connected at 115200 Bd; diagnostics showed "OPEN", "Since the app started:
+  lines sent 46; lines blocked by the read-only filter 0". After the unplug
+  the status read "USB adapter disconnected (detached) — plug it in and press
+  Connect." and diagnostics showed "closed (detached)" and "No USB devices
+  attached". This also covers B07 after a session closed (the on-screen view;
+  no exported report from 0.2.1 yet).
+- The line counters are totals since the app started, not per session. The
+  diagnostics showed 92 after three sessions. 0.2.1 labels them that way.
+- Still NOT TESTED: other baud rates on a real connection.
+
+### Owner car run 2026-12-11 — Renault Zoe Q90 (ZE40, 2017), ignition on, parked
+
+App `0.2.1-phase-b-debug`. Evidence: 9 screenshots (07:40–07:43 local time) and
+a redacted USB report (2026-12-11T06:41:18Z).
+
+- **B04 PASS.** Connected at 115200 Bd, car model Zoe Ph1. Live vehicle values
+  were shown, not demo:
+  - Dashboard: SOC 46 %, battery 2 °C, odometer, outside 3 °C, 0.4 kW;
+  - Battery: real SOC 53.16 %, user SOC 46.36 %, SOH 91 %, pack 352.5 V,
+    -1.0 A, 96 cell voltages 3.673–3.680 V;
+  - Driving: accelerator pedal, torques, trip B.
+  The report showed "lines sent 930; lines blocked by the read-only filter 0".
+  Cabin temperature showed "—"; the status line showed
+  `d:764.2121: empty/invalid answer: "NO DATA"`. That ECU (0x764) did not answer
+  with the car parked in this state. This is not a transport fault.
+- **B05 FAIL on 0.2.1.** Start under both Driving and Battery analysis was
+  refused with "unrecognised transport: declare source "simulated" explicitly".
+  The cause: the logger's source check (`detectSource` in
+  `js/logger/session.js`) knew only the Web Serial, BLE, WebSocket and Demo
+  transports. It refused to label the new Android USB transport as vehicle data,
+  which is the intended safe behaviour for an unknown source. Nothing was
+  recorded or mislabelled.
+  - Fixed in 0.2.2: `AndroidUsbTransport` is recognised as source `vehicle`.
+  - Also fixed in 0.2.2: its link-loss error codes (CLOSED, IO_ERROR,
+    NOT_CONNECTED) now count as transport failures, so a recording pauses on
+    link loss. READ_ONLY_BLOCKED and TIMEOUT do not count.
+  - Node test added; the re-test on the car is pending.
+- B06 not reached on 0.2.1 (needs a working recording).
+
+### Owner car run 2026-12-11, second round — app 0.2.2 (`31ecc58-android`)
+
+Evidence: 7 JSONL exports (07:15–07:22 UTC), 2 screenshots, and a redacted USB
+report (07:18:45Z: "lines sent 1531; lines blocked by the read-only filter 0").
+The values in the exports are not copied here.
+
+- **B05 PASS.** 7 recordings: 4 Driving and 3 Battery analysis, some recorded
+  while driving.
+  - Every manifest has `sources: ["vehicle"]` and `containsVehicleData: true`.
+  - 1638 samples in total, all quality `ok`, source `vehicle`.
+  - 0 job errors, 0 samples lost, 0 write failures.
+  - Pause and resume by the user are in the event log.
+- **Two recordings are INCOMPLETE because of host gaps, not the USB link.**
+  The app was in the background for 7 s and 10 s (`host_hidden` → `host_gap` →
+  `host_visible`). The logger marked these gaps honestly. Recording with the app
+  hidden or the screen off is Phase C scope.
+- **B06 PASS.** In the 07:19:34Z Driving recording the adapter was unplugged
+  during a vehicle recording.
+  - The log has `transport_disconnected` at 07:19:42.084Z, then a pause with
+    the same reason.
+  - The file is named INCOMPLETE. The manifest records the loss time and says
+    "no data from the loss until resume/stop". The 54 samples before the loss
+    are kept.
+  - After reconnect the log has `reconnect_awaiting_confirmation`. The UI
+    offered "Resume (confirm)", and the screenshots show State "Paused
+    (transport disconnected)".
+  - The owner stopped the recording instead of resuming, so a confirmed resume
+    over USB has not been exercised on the car.
+- The Battery analysis exports contain the battery serial number, a session
+  parameter of that profile since Phase 2. The files stay with the owner and
+  are not committed. No vehicle data
+  has been read yet: the bench run had no car attached.
 
 ## Owner report 2026-12-10 — Xiaomi 14T Pro (physical)
 
@@ -200,3 +329,141 @@ WebView: (package + version, from the USB report)
 APK: (versionName, git describe from the logger export "build" field)
 Cases: T..: PASS/FAIL/SKIP — note / screenshot / log file
 ```
+
+## Licence notice update 2026-12-11
+
+`res/raw/third_party_notices.txt` now carries the exact copyright lines of
+usb-serial-for-android. They come from LICENSE.txt at tag 3.12.0, which is
+identical to master: "Copyright (c) 2011-2013 Google Inc." and "Copyright (c)
+2013 Mike Wakerly". The old note "no port is opened in this version" is
+replaced by the Phase B use.
+
+## Battery serial number removed from the logger 2026-12-11 (0.2.3)
+
+At the owner's request the Battery analysis profile no longer reads the battery
+serial number (LBC `2162`), so it is in no recording or export made from
+0.2.3 on. `resolveProfile()` also rejects any profile entry on that response
+(`IDENTIFYING_DATA`). The profiles are shared, so this applies to the
+laptop/standalone Data Logger too.
+
+Recordings made earlier still contain the serial. The Battery screen still
+shows it live on screen; that view saves nothing.
+
+## Minimum Android version raised to 10 (API 29), 2026-12-11
+
+Owner decision: Android 10 / API 29 is enough. From `0.2.4-phase-b` the APK has
+`minSdk 29` and does not install on Android 8-9. The app had no code path
+specific to API 26-28; the remaining API guards are for API 31+
+(`PendingIntent.FLAG_MUTABLE`) and API 33+ (not-exported receivers, through
+`ContextCompat`). The emulator gate is now API 29 only. Earlier build notes
+saying `minSdk 26` describe those builds and are left unchanged. The Xiaomi
+results (API 36) are unaffected.
+
+## Owner car run 2026-12-11 15:00 UTC — app 0.2.4 (`c0391a6-android`)
+
+Evidence: Battery CSV and events CSV, Driving JSONL/CSV/events CSV, a
+redacted USB report (15:03:06Z: lines sent 659, blocked 0) and 1 screenshot.
+
+- **Battery serial number removed: PASS.** Battery analysis recording
+  14:59:40Z: 865 samples, all `ok`, source `vehicle`, 134 SIDs in 11 jobs.
+  No "serial" field and no 2162 job in the CSV.
+- **CSV export with vehicle data: PASS.** Samples and events CSV exported and
+  readable.
+- **Confirmed resume after link loss: FAIL.** Driving recording 15:00:59Z:
+  - The log has `transport_disconnected` at 15:01:49Z, then a pause and,
+    after reconnect, `reconnect_awaiting_confirmation`. "Resume (confirm)"
+    was offered.
+  - Pressing it showed "Recording stays paused." and no dialog. Only Stop
+    worked. All 183 samples are from before the loss.
+  - Cause: the Android WebView had no `WebChromeClient`. Without one, the
+    WebView shows no JavaScript dialog and `confirm()` returns false at once.
+    So the web app read every confirmation as "no". This also hit the Data
+    Logger history "Delete" confirmation, which therefore did nothing on
+    Android.
+  - Fix in 0.2.5: `web/LocalWebChromeClient.kt` shows `alert()`/`confirm()` as
+    native dialogs, only for pages of the local origin. Anything else is
+    answered "no", and `prompt()` is always cancelled. JVM test added. The
+    re-test on the car is pending.
+- Host gaps (`host_hidden`/`host_visible`) appear again while the app was in
+  the background. Expected until Phase C.
+- **0.2.5, Data Logger history "Delete": PASS** (owner report, 2026-12-11).
+  The confirmation dialog appeared and the selected recording was deleted.
+  This also confirms that `confirm()` now reaches a native dialog. The
+  confirmed resume after link loss (B06) on 0.2.5 is still to be re-tested.
+
+## Owner car run 2026-12-11 15:46 UTC — app 0.2.5 (`5be18bf-android`)
+
+Evidence: 3 screenshots, the Driving samples CSV and the JSONL export of
+recording 15:46:47Z.
+
+- **B06 confirmed resume: PASS.**
+  - The native dialog "The vehicle connection was lost during this
+    recording … Resume now?" appeared with Cancel/OK buttons.
+  - The CSV has 1098 samples, all `vehicle`/`ok`. 281 of them follow the link
+    loss at 15:49:51.156Z, from 15:50:41.880Z to 15:51:24.395Z, so recording
+    continued after OK.
+  - The manifest marks the recording INCOMPLETE. It names the loss time and
+    one 33 s host gap (app in background).
+- **New finding: JSONL export of a larger recording: FAIL.**
+  - The JSONL file held only the manifest line (7.7 kB). The manifest itself
+    reports 1098 samples and 17 events committed (~289 kB).
+  - Cause: the web side cut exports into 256 K-character pieces by raw length.
+    The native channel limits the JSON-encoded message, and JSONL is full of
+    quotes, which JSON encoding doubles. The first sample piece therefore went
+    over the limit. The native side dropped it with only a log line, so the
+    export stalled after the manifest. The partial document was left behind.
+    Earlier JSONL exports (≤ 158 kB) were small enough to pass.
+  - Fix in 0.2.6, two parts:
+    - `splitChunks()` sizes each piece by its JSON-encoded length and never
+      splits a surrogate pair.
+    - Any rejected message during an active export now fails that export at
+      once, with an error shown in the app and the partial file deleted where
+      the storage provider allows it.
+  - Node test with quote-heavy JSONL and emoji added. Confirmed on the phone
+    with a larger export on 0.2.6 (see the run of 2026-12-14 below).
+
+## Owner charging run 2026-12-11 16:03 UTC — recording made with 0.2.5 (`5be18bf-android`)
+
+Evidence: the JSONL export of Charging recording 16:03:59Z, with 243 lines:
+the manifest, 221 samples and 21 events. This matches the manifest's
+committed counts, so the export is complete.
+
+- **Charging profile with vehicle data: PASS.**
+  - 221 samples, source `vehicle`. 219 are `ok`; 2 are `unavailable` ("Time to
+    full", the car gave no value).
+  - No read errors. The guard warning that BCB-OBC is "session required" was
+    logged; the reads still answered without a diagnostic session.
+  - No battery serial number.
+- **Link loss while the app was in the background: PASS.**
+  - The unplug was detected at 16:15:11.304Z as `transport_disconnected`,
+    then a pause.
+  - The recording was stopped without resume, marked INCOMPLETE with the loss
+    time. 1 acquisition in flight at the loss was discarded and reported
+    (`dataLoss.complete: false`, "1 acquisitions discarded after a transport
+    change/disconnect"). This is the honest marking the logger is meant to give.
+- **Background limit (Phase C scope):** the app was in the background for 632 s
+  of about 11.5 min (5 host gaps, the longest from 16:06:47Z to 16:14:10Z), and
+  nothing was recorded in those gaps. Charging sessions are where this matters
+  most. Recording in the background or with the screen off needs the Phase C
+  foreground service. Until then the app has to stay on screen.
+
+## Owner driving run 2026-12-14 05:29 UTC — 0.2.6 (`3327862-android`)
+
+Evidence: the JSONL export (2.55 MB, 7161 lines), the samples CSV (7156 lines)
+and the events CSV of Driving recording 05:29:02Z, shared in the session chat
+(not committed).
+
+- **JSONL export of a large recording (0.2.6 fix): PASS.**
+  - 7161 lines: the manifest, 7155 samples and 5 events. This matches the
+    manifest's committed counts. Every line parses as JSON.
+  - The file is about 9× the size that failed on 0.2.5, so the chunking fix
+    holds well beyond the original failure.
+  - The CSV has the same 7155 samples.
+- **Driving recording with vehicle data, about 18.5 min: PASS.**
+  - 7155 samples, all `vehicle`/`ok`; 4982 jobs, 0 job errors.
+  - `dataLoss.complete: true`, nothing dropped. No battery serial number.
+- **Why it is marked INCOMPLETE:** the app went to the background 3.7 s after
+  Start (05:29:06Z) and came back at 05:29:21Z. The logger recorded one 9.9 s
+  host gap with no data and marks the whole recording INCOMPLETE, as designed.
+  There was no link loss and no read error. Same Phase C background limit as
+  the charging run.

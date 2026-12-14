@@ -1,12 +1,13 @@
 /*
- * ZoeWeb — Android app shell integration (Phase A).
+ * ZoeWeb — Android app shell integration (Phase A, transport list from Phase B).
  *
  * The Android app (android/) shows this same web app in a WebView served from
  * the fixed local origin below. It injects exactly one JavaScript object,
  * `ZoeWebAndroid`, and only into frames of that origin
  * (WebViewCompat.addWebMessageListener). That object is an EXPORT-ONLY channel:
  * it saves a Data Logger CSV/JSONL file through the Android document picker.
- * It carries no USB, serial, ELM327 or ECU traffic.
+ * It carries no USB, serial, ELM327 or ECU traffic. The USB serial transport
+ * (Phase B) is a separate object, see ./android-usb.js.
  *
  * In every other environment (desktop Chrome/Edge, hosted page, standalone
  * file) `androidShell` is null and nothing in this module changes behaviour.
@@ -21,8 +22,8 @@ export const ANDROID_ORIGIN = 'https://appassets.androidplatform.net';
  */
 export const ANDROID_HIDDEN_SCREENS = Object.freeze(['dtc', 'service', 'backups', 'pro', 'expert']);
 
-/** Phase A has no vehicle transport on Android: only the simulated Demo car. */
-export const ANDROID_TRANSPORTS = Object.freeze(['demo']);
+/** Connections offered in the Android app: the simulated Demo car and the read-only USB transport. */
+export const ANDROID_TRANSPORTS = Object.freeze(['demo', 'androidusb']);
 
 /** Protocol constants shared with android/app/.../ExportProtocol.kt. */
 export const EXPORT_PROTOCOL_VERSION = 1;
@@ -41,12 +42,30 @@ export function detectAndroidShell(win = (typeof window !== 'undefined' ? window
 export const androidShell = detectAndroidShell();
 export const isAndroidShell = !!androidShell;
 
-/** Split string chunks into pieces of at most `max` characters (order kept, no empty pieces). */
+/**
+ * Split string chunks into pieces whose JSON encoding is at most `max`
+ * characters (order kept, no empty pieces). The native side limits the size of
+ * the whole message, and JSON.stringify() grows text with quotes or
+ * backslashes (JSONL is full of them), so the limit applies to the encoded
+ * piece, not to its raw length. A piece never ends between the two halves of a
+ * surrogate pair.
+ */
 export function splitChunks(chunks, max = EXPORT_CHUNK_CHARS) {
   const out = [];
   for (const c of chunks) {
     const s = String(c);
-    for (let i = 0; i < s.length; i += max) out.push(s.slice(i, i + max));
+    let i = 0;
+    while (i < s.length) {
+      let n = Math.min(max, s.length - i);
+      for (;;) {
+        let end = i + n;
+        const code = s.charCodeAt(end - 1);
+        if (end < s.length && n > 1 && code >= 0xd800 && code <= 0xdbff) end--; // keep the pair together
+        const piece = s.slice(i, end);
+        if (JSON.stringify(piece).length <= max || end - i <= 1) { out.push(piece); i = end; break; }
+        n = Math.max(1, Math.floor((end - i) / 2));
+      }
+    }
   }
   return out;
 }

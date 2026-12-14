@@ -23,9 +23,15 @@ AndroidX (core, appcompat, activity, webkit) — Apache License 2.0
 
 usb-serial-for-android (com.github.mik3y) — MIT License
   https://github.com/mik3y/usb-serial-for-android
-  Used only to identify a candidate driver; no port is opened in this version.
+  Version 3.12.0. Used to identify the adapter's driver and, from Phase B, to
+  open the USB serial port when the user presses Connect. Every line written
+  to the port first passes the app's own read-only filter.
 
-  MIT License (as declared in the library's published POM):
+  MIT License (LICENSE.txt at tag 3.12.0 of the repository above):
+
+  Copyright (c) 2011-2013 Google Inc.
+  Copyright (c) 2013 Mike Wakerly
+
   Permission is hereby granted, free of charge, to any person obtaining a copy
   of this software and associated documentation files (the "Software"), to deal
   in the Software without restriction, including without limitation the rights
@@ -41,5 +47,3 @@ usb-serial-for-android (com.github.mik3y) — MIT License
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
-  Copyright notice: see LICENSE.txt in the usb-serial-for-android repository
-  (the exact upstream copyright line must be copied here before any release).
