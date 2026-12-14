@@ -219,7 +219,7 @@ INTERRUPTED: assigned only by recovery, never by a running process (4.6)
 
 | Trigger | From RUNNING | From PAUSED | From STARTING | IDLE / FINAL |
 |---|---|---|---|---|
-| Start (user, app visible) | – | – | – | refused if battery ≤ active cutoff, storage below reserve, notification permission missing (see 9), no USB permission; else STARTING |
+| Start (user, app visible) | – | – | – | refused if battery ≤ active cutoff, free storage < 200 MB or no USB permission; else STARTING. A missing notification permission does not refuse Start, it raises a lasting in-app warning (decision 4) |
 | Pause (user) | PAUSED(user) | ignored | ignored | ignored |
 | Resume (user) | ignored | only with explicit confirmation **and** a re-opened, re-initialised port → RUNNING; event `resume_confirmed` | – | ignored |
 | USB detach / I/O error | PAUSED(link), port closed, wake lock released, notification "Paused — adapter disconnected" | event only (already paused) | FINAL(not started) | ignored |
@@ -255,8 +255,8 @@ These steps always run in this order, on the state-machine thread, with no netwo
 
 ### 4.5 Battery policy (pure function + service glue)
 
-- `recording/BatteryPolicy.kt` is a pure function: `(levelPct, charging, userThreshold|Off, alreadyWarned) → {ok | warn(kind) | stop(reason)}`.
-  - The critical stop at ≤ 5 % ignores `charging` and cannot be disabled.
+- `recording/BatteryPolicy.kt` is a pure Kotlin class (one per recording, it remembers the warnings given): `(levelPct, charging, userThreshold|Off, alreadyWarned) → {ok | warn(kind) | stop(reason)}`.
+  - The critical stop at ≤ 5 % cannot be disabled. Both the critical stop and the user threshold apply while charging too: stopping is the safe side.
   - The user threshold is 6–50 or Off; the default is 15.
 - **Input:** the sticky `ACTION_BATTERY_CHANGED` broadcast (level × 100 / scale), registered by the service. Also a 30 s poll of `BatteryManager.BATTERY_PROPERTY_CAPACITY` as a backup.
   - `adb shell dumpsys battery set level N` changes both, so C07/C08 can be simulated. They are recorded as simulated.
