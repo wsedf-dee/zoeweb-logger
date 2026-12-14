@@ -23,6 +23,15 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
+        // Phase C A/B spike (docs/ANDROID_PHASE_C_DESIGN.md, section 11). THROW-AWAY:
+        // its code lives only in src/spike/, it installs next to the normal app under its
+        // own application id, and it is removed before the Phase C PR.
+        create("spike") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".spike"
+            versionNameSuffix = "-spike"
+            matchingFallbacks += listOf("debug")
+        }
         release {
             // Phase A ships debug builds only; no production signing is configured here.
             isMinifyEnabled = false

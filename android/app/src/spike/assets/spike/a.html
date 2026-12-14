@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<!-- Phase C spike, probe A: timer and message cadence in a WebView detached from any window. -->
+<html><head><meta charset="utf-8"><title>spike A</title></head>
+<body>
+<script>
+(() => {
+  const ch = window.SpikeA;
+  if (!ch) return;
+  const send = o => ch.postMessage(JSON.stringify(o));
+  // 30 ms timer chain, like the Poller's idle sleeps
+  let last = performance.now(), ticks = 0, maxLate = 0;
+  const tick = () => {
+    const t = performance.now();
+    const late = t - last - 30;
+    if (late > maxLate) maxLate = late;
+    ticks++;
+    last = t;
+    setTimeout(tick, 30);
+  };
+  setTimeout(tick, 30);
+  // native pings (like USB data messages): answer at once
+  ch.onmessage = e => {
+    try { const m = JSON.parse(e.data); if (m.ping !== undefined) send({ pong: m.ping }); } catch (_) {}
+  };
+  setInterval(() => {
+    send({ rep: 1, ticks, maxLate: Math.round(maxLate), vis: document.visibilityState });
+    ticks = 0; maxLate = 0;
+  }, 10000);
+  send({ hello: 1, vis: document.visibilityState });
+})();
+</script>
+</body></html>

@@ -112,3 +112,37 @@ WebView version are shown in the USB report (step T15).
 - **T15** "Export redacted report…": the preview shows the exact text; it contains "Serial number: not read (privacy)" and "Serial session: no serial port has been opened since the app started" (before any USB Connect). Save it and attach it to the COMPATIBILITY evidence.
 
 Useful logs: `adb logcat -s ExportChannel chromium` while testing exports.
+
+## Phase C A/B spike (throw-away measurement build)
+
+Design: `docs/ANDROID_PHASE_C_DESIGN.md`, section 11. The spike is a separate build type. Its code lives only in `app/src/spike/`, and it is removed before the Phase C PR. The `debug` APK does not contain it.
+
+Build:
+
+```bash
+cd android && gradle assembleSpike
+```
+
+The APK is `app/build/outputs/apk/spike/app-spike.apk`. Its application id is `io.github.wsedfdee.zoeweblogger.spike`, so it installs next to the normal app and cannot see or change its recordings. It adds a second launcher icon, **ZoeWeb spike**. Use that icon only; the normal ZoeWeb screen inside this APK is not part of the measurement.
+
+What it does:
+- It runs a foreground service (`connectedDevice`) with a notification and a Stop action. The service runs two probes for 30 or 120 minutes:
+  - **A:** a WebView detached from any window runs a 30 ms timer chain and answers a native ping every second.
+  - **B:** a native loop sends `atrv` once per second through `SerialSession`, so `ReadOnlyFilter` checks every line, and waits for the ELM327 `>` prompt.
+- Every 10 s it writes one CSV row with:
+  - the screen and Doze state, the wake lock and the phone battery %;
+  - for A, the timer ticks and their worst lateness, and the ping round trips;
+  - for B, the requests, prompts, timeouts and round trips, and its scheduling lateness.
+
+  The file holds no response contents.
+
+Owner runs (bench: adapter on OTG, no car needed):
+1. Install `app-spike.apk` and open **ZoeWeb spike**.
+2. Allow notifications. Plug in the vLinker FS.
+3. Choose 30 min, leave **wake lock off**, and press Start. Allow USB access when asked.
+4. Turn the screen off at once and leave the phone untouched for the whole run. The phone may lie on the desk; do not charge it, if possible.
+5. After the notification disappears, open **ZoeWeb spike** and press "Export last result".
+6. Repeat with **wake lock on**.
+7. Send both CSV files.
+
+A 5-minute quick check is available to try the flow first. Record HyperOS battery settings for the spike app (battery saver, autostart) together with the results.
