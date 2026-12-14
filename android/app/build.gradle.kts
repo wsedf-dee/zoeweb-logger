@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.wsedfdee.zoeweblogger"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.2.6-phase-b"
+        versionCode = 11
+        versionName = "0.3.0-phase-c"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
