@@ -1,0 +1,402 @@
+# Android Phase C — design note (DRAFT, awaiting owner approval)
+
+Status: **draft for review**. Per `CLAUDE.md` Phase C rule 1, no native storage or acquisition code is written until the owner approves this note in the conversation. Decisions the owner must take are collected in [section 9](#9-decisions-for-the-owner).
+
+Baseline: `main` at `b1b929d` (Phase A + B merged). Source requirements: `docs/ANDROID_PHASES_BCD.md`, Phase C.
+
+## 1. Problem and evidence
+
+The Phase B logger runs entirely in the WebView: `js/core/poller.js` → `js/device/elm327.js` → `js/platform/android-usb.js` → `ZoeWebUsb` → `SerialBridge.kt` → `SerialSession.kt` (`ReadOnlyFilter`) → USB. Recordings go through `js/logger/session.js` → `recorder.js` → `storage.js` (IndexedDB).
+
+When the app is not on screen, the WebView stops running the logger. Owner field evidence (`android/COMPATIBILITY.md`):
+
+- charging run, 2026-12-11: 632 s of host gaps in about 11.5 min, the longest about 7.5 min;
+- driving run, 2026-12-14: one 9.9 s host gap, 3.7 s after Start.
+
+Both recordings were correctly marked INCOMPLETE. Whether the cause is renderer throttling, CPU suspend or HyperOS freezing is **not established**. The design must not assume one cause.
+
+The Activity owns everything today:
+- `MainActivity.onDestroy()` calls `serialBridge.close()`, which closes the port;
+- `SerialBridge` keeps the session in Activity-scoped state.
+
+Nothing survives the Activity.
+
+## 2. Goals and constraints (summary of the binding rules)
+
+- **Recording continues with the screen off.** A `connectedDevice` foreground service (FGS) with a persistent notification and a Stop action. `keepScreenOn` and WebView timers do not count.
+- **One authoritative store** for Android recordings, including a migration of the existing IndexedDB sessions, read from the fixed origin `https://appassets.androidplatform.net`.
+- **One set of ECU definitions and decode semantics.** The JS diagnostic engine is not forked or rewritten without an explicit owner decision.
+- **`ReadOnlyFilter` stays the only gate to the port**, via `SerialSession.write()`, in every option.
+- **Phone-battery protection:**
+  - user threshold: default 15 %, 6–50 % or Off, with a warning at threshold +3;
+  - mandatory stop at ≤ 5 %, even while charging, with a warning at 8 %;
+  - Start is refused at or below the active cutoff.
+- **Fixed stop order:** stop requests → flush → close USB → keep export/recovery possible → mark the recording incomplete.
+- **Honest accounting:** gaps, restarts, link losses, discarded acquisitions and write failures are recorded. Nothing is lost silently.
+- **Out of scope:** network or cloud (Phase D), new request types, ECU writes.
+
+## 3. Where acquisition runs while the screen is off — the two main alternatives
+
+Both alternatives share one prerequisite:
+- the USB port, the battery policy, the wake lock and the recording state machine move out of the Activity into a `RecordingService` (FGS);
+- the port gets **one process-wide owner** (section 3.3).
+
+The alternatives differ in **who runs the request loop and the decoding while the screen is off**.
+
+### 3.1 Alternative A — the existing JS engine, hosted by the service
+
+The service owns a WebView, created with an application context wrapped in a `MutableContextWrapper`. That WebView runs the unchanged ZoeWeb page: `Poller`, `Elm327`, `AndroidUsbTransport`, `LoggerSession`, `Recorder`. The Activity attaches this WebView to its layout while visible and detaches it when hidden or destroyed. One JS App instance therefore serves both the screens and the recording, exactly as today.
+
+**How it maps onto the current code:**
+
+| Component | Change |
+|---|---|
+| `js/core/poller.js`, `js/device/elm327.js`, `js/core/fields.js` etc. | none |
+| `js/logger/session.js` | none (it still decodes and timestamps samples) |
+| `js/logger/recorder.js` | none; it gets a new backend |
+| `js/logger/storage.js` | new `NativeBackend` with the same API as `IdbBackend` (`putSession`, `appendBatch`, `readSamples`, `readEvents`, `count*`, `deleteSession`, `listSessions`). It sends each batch over a new origin-restricted channel; Kotlin writes it in one SQLite transaction. |
+| `js/logger/controller.js` | the visibility / host-gap logic stays as a measurement. Start/Stop also tell the service (FGS start/stop). |
+| `SerialBridge.kt` | moves from the Activity to the service. `close()` is no longer tied to `Activity.onDestroy()`. |
+| `SerialSession.kt`, `ReadOnlyFilter.kt` | none |
+| `LocalWebChromeClient.kt` | dialogs need an Activity. While none is attached, `confirm()` returns false (the safe default: no resume without a visible confirmation). |
+
+**What has to be proven first.** Alternative A stands or falls on this; a device spike must show it:
+
+1. JS timers and message handlers in a WebView that is **detached from any window** keep running at the Poller's cadence (30–120 ms sleeps, 1–3 s ELM timeouts) for 30 and 120 min with the screen off, on HyperOS 3 / API 36 and on API 29.
+   - Chromium treats a detached or invisible page as hidden and may throttle timers in hidden pages (to about 1 Hz, and in Chrome to 1/min after 5 min).
+   - Whether Android WebView applies this to a detached view is **not known** and must be measured, not assumed.
+2. The renderer process is not killed while hidden. Mitigation: `WebView.setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, false)`.
+3. Nothing calls `pauseTimers()` or `onPause()` on that WebView. Neither the Activity nor the system may do this.
+
+**Strengths:**
+- One engine, so one set of decode semantics by construction.
+- Smallest change to tested JS code.
+- Screens and recording share Poller jobs exactly as today.
+
+**Weaknesses and risks:**
+- **Throttling:** depends on WebView behaviour that Google can change in any WebView update, outside the app's control. A spike passing today is not a guarantee.
+- **Renderer crash:** a renderer crash (`onRenderProcessGone`) or a WebView update kills acquisition. The JS in-memory batch is lost, up to `flushMs`: 2 s / 500 records by default; 250 ms is proposed on Android.
+- **Timestamps:** stay "decode time on the JS clock"; the request/response timing required by Phase C is not observable there. A later step could pass native send/receive times with `ZoeWebUsb` `data` messages.
+- **Battery cutoff** has to cross into JS to stop the Poller (an extra hop in the "nothing may delay this" path). The native side can always enforce the order by closing the port itself after a short deadline (section 4.4).
+- **Wording conflict:** the source requirement says the *native service owns request scheduling, timestamps, data acquisition*. A keeps scheduling in JS, so it needs the owner to accept a deviation from that wording.
+
+**Size:** small to medium. Service + port owner + `NativeBackend` + SQLite store + state machine. No acquisition code is ported.
+
+### 3.2 Alternative B — native acquisition in the service
+
+The service runs the request loop itself. JS keeps the screens and, depending on the variant, the decoding.
+
+**Common parts (both variants):**
+
+- **`acq/JobPlan.kt`.** When the user starts a recording, JS resolves the profile exactly as today (`profiles.js` → `resolveProfile()`). It sends a **job plan** to the service; the plan is what `Poller.subscribe()` builds today:
+  - `{key, type: free|diag, frameIdHex, requestId, responseId, toIdHex, isExtended, intervalMs}` per job;
+  - the plan also carries the profile id, the DB car key and the app version.
+- **Native validation of the plan:**
+  - every `requestId` must pass the same rules as `ReadOnlyFilter` (`21 xx`, `22 xxxx`);
+  - CAN ids must be plausible (11-bit `7xx` for diag, or a known free-frame id);
+  - `intervalMs` must be at least 80 ms (the Poller floor);
+  - the job count is capped.
+
+  The service cannot be told to send anything else, and every generated line still goes through `SerialSession.write()` → `ReadOnlyFilter`.
+- **`acq/Scheduler.kt`** reproduces `Poller._loop`/`_runJob`:
+  - earliest-due job first;
+  - `dueAt = now + max(interval, 80) + backoff`, with backoff = `min(errors × 2000, 20000)`;
+  - strictly one request at a time.
+
+  About 100 lines of Kotlin, tested against shared scheduling vectors (same idea as `readonly-filter-vectors.json`).
+- **`acq/ElmDriver.kt`** reproduces the subset of `elm327.js` the logger uses:
+  - `init()` (the same allow-listed AT sequence);
+  - `requestFreeFrame()` (`atma`, then an empty line to stop);
+  - `requestIsoTp()`: `atar`, `atsp6/7`, `atcp`, `atsh`, `atcra`, `atfcsh`, the request, prompt handling and CAF0 response line parsing / ISO-TP reassembly.
+
+  About 250 lines, tested against recorded ELM transcripts from the Phase B runs. Only line structure is used, never vehicle values.
+- **Timestamps** are taken on the serial I/O thread:
+  - `request_sent` (after `port.write`) and `response_end` (the `>` prompt);
+  - wall clock `System.currentTimeMillis()` plus monotonic `SystemClock.elapsedRealtimeNanos()`, which keeps counting through deep sleep.
+
+  This covers the "request/response timing" requirement.
+- **Scheduler lateness** is measured natively, which replaces the JS host-gap measurement during a native recording.
+- **While a native recording runs, the service owns the port.**
+  - The JS Poller of the visible UI does not talk to the adapter.
+  - Live screen values come from the service's stream, through the channel, and are decoded in JS (variant B2) or delivered decoded (B1).
+  - Screens that need fields outside the recording plan show "not in this recording".
+  - A later option: JS may *add* UI-only jobs to the plan while visible. These are validated the same way, not recorded, and removed when hidden. This keeps today's "screens and logger share jobs" behaviour.
+- **Outside a recording**, the Phase B path is unchanged: JS Poller → `ZoeWebUsb` → `SerialSession`.
+
+**Variant B1 — full native port.** Kotlin also decodes fields (`fields.js` bit extraction, resolution/offset, enums) and produces finished samples.
+
+- This is a **second implementation of the decode semantics**. Keeping it equal needs shared decode vectors (response hex → expected values) run in Node against `fields.js` and on the JVM.
+- It is exactly the "fork the JS diagnostic engine" that `CLAUDE.md` forbids without an owner decision.
+- Size: large.
+
+**Variant B2 — native acquisition, raw-first; decoding stays in JS (recommended B variant).**
+
+- **The service stores raw responses only.** One row per completed job:
+  - session, seq, job key;
+  - `request_sent` and `response_end` times;
+  - outcome: `ok` / `no_data` / `nrc` / `timeout` / `error`, with the ELM error text;
+  - the payload hex.
+
+  It decodes nothing.
+- **JS decodes** whenever samples are needed: live screens, history view, CSV/JSONL export. The decoder is the existing `fields.js` (`decodeFromBinaryString`), wrapped in a new pure function, `js/logger/raw-decode.js`. It turns a raw row into exactly the sample records `LoggerSession._onJobDone` / `_record` produce today:
+  - the same `quality` values (`ok`, `unavailable`, `not_decoded`, `error`);
+  - `fresh`;
+  - time basis: a new `response` basis, i.e. the native `response_end`.
+
+  Node tests feed recorded raw rows through it and compare with the live `LoggerSession` output for the same responses.
+- **Logger profiles use plain fields only:** the read-only guard rejects virtual/computed `800.*` fields (`js/logger/guard.js`, `VIRTUAL_FIELD`), so decoding is the deterministic bit extraction of `fields.js`. A raw row can always be decoded later with the stored DB car key.
+- **Live values while screen on:** the service posts each raw row on the channel; the UI decodes it with the same function. Screen off: nothing is posted, nothing is lost, everything is in the store.
+
+**Strengths of B2:**
+- Acquisition, scheduling, timestamps and durable writes are native and independent of WebView throttling, renderer death and Activity death. This is the literal Phase C requirement.
+- Decode semantics stay single-sourced in JS.
+- Raw rows also make later re-decoding possible (e.g. after a CanZE DB fix) without new measurements.
+- The battery cutoff path is entirely native (no JS hop).
+
+**Weaknesses and risks of B2:**
+- The ELM327 request subset and the scheduler exist twice, JS for the interactive path and Kotlin for recordings. This is mitigated by shared transcript and scheduling vectors, and by both sides still passing through the single `ReadOnlyFilter`.
+- Live screens during a recording see only plan fields, unless the UI-job extension is built.
+- Export becomes "read raw rows → decode in JS → serialize". Large exports need paging; the export chunking of Phase B already handles size.
+- **Manifest change:** the format moves to `formatVersion: 3`. It adds the `response` time basis, `request_sent_ms` and `acq: "native"`; existing fields are unchanged. CSV gets the new columns **appended** at the end, so old readers keep working.
+
+**Size:** medium. Service + port owner + store + state machine (same as A) plus `ElmDriver` (~250 lines), `Scheduler` (~100), `JobPlan` validation, `raw-decode.js` and the vectors.
+
+### 3.3 Port ownership (both alternatives)
+
+| Today | Phase C |
+|---|---|
+| `SerialBridge` (Activity-scoped) opens the port and holds `SerialSession` | A process-wide `serial/PortOwner` holds the only `SerialSession`. `SerialBridge` (interactive, JS) and `RecordingService` request it. At most one holder at a time. |
+| `MainActivity.onDestroy()` closes the port | The Activity releases only *its* holder. A port held by the service stays open. |
+| One writer: the single `io` executor in `SerialBridge` | One writer: the single I/O thread inside `PortOwner`, used by whichever holder is active |
+
+`SerialSession.write()` → `ReadOnlyFilter.checkText()` stays the only write path, unchanged. `SerialStatus` counters stay process-wide and keep showing in USB Diagnostics and in the redacted report.
+
+### 3.4 Recommendation
+
+**B2, after a short A/B spike on the Xiaomi.** The spike needs no storage code. It is one throw-away debug build with an FGS that:
+- (a) keeps a detached WebView polling Demo-free timers and logs their lateness;
+- (b) runs a minimal native loop of `ati` / `atrv` lines through `SerialSession`.
+
+Both run for 30 min with the screen off, so the owner sees both numbers before deciding.
+
+Even if A passes the spike, B2 is recommended. A's result can change with any WebView update, and B2 meets the requirement's wording ("native service owns scheduling, timestamps, acquisition"). B2 does this without forking the decode semantics. A is the fallback if the owner prefers the smallest change.
+
+## 4. Stop and recovery state machine
+
+### 4.1 Owner and threading
+
+- `recording/RecordingStateMachine.kt` is a pure Kotlin class with no Android types, so all of it is JVM-unit-testable.
+- `RecordingService` owns it. Every trigger (user, notification, USB, battery, storage, system) is posted as an event to **one** single-threaded queue (a `HandlerThread` or a coroutine actor). Transitions therefore never run concurrently.
+- Side effects are commands the state machine returns to the service:
+  - stop scheduler, flush, close port, release wake lock, stop foreground, notify UI;
+  - the service executes them in the returned order.
+
+### 4.2 States
+
+```
+IDLE ──start(ok)──▶ STARTING ──port+init ok──▶ RUNNING
+  ▲                   │ fail                     │  ▲
+  │                   ▼                          │  │ resumeConfirmed (user, port re-opened)
+  │                FINAL(not started,            ▼  │
+  │                no session row kept)        PAUSED(reason)
+  │                                              │
+  └───────────── FINAL(complete|incomplete) ◀── STOPPING(reason) ◀── any terminal trigger
+                                                  (from RUNNING or PAUSED)
+INTERRUPTED: assigned only by recovery, never by a running process (4.6)
+```
+
+- **PAUSED reasons:**
+  - `user`;
+  - `transport_disconnected` (detach);
+  - `transport_failure` (I/O error after the 600 ms detach grace of Phase B).
+- **Terminal triggers:**
+  - `user_stop` (UI or the notification's Stop action);
+  - `battery_threshold`, `battery_critical`;
+  - `storage_low`, `storage_error`;
+  - `service_destroyed`;
+  - `paused_too_long` (optional, see 9).
+
+### 4.3 Triggers and transitions
+
+| Trigger | From RUNNING | From PAUSED | From STARTING | IDLE / FINAL |
+|---|---|---|---|---|
+| Start (user, app visible) | – | – | – | refused if battery ≤ active cutoff, storage below reserve, notification permission missing (see 9), no USB permission; else STARTING |
+| Pause (user) | PAUSED(user) | ignored | ignored | ignored |
+| Resume (user) | ignored | only with explicit confirmation **and** a re-opened, re-initialised port → RUNNING; event `resume_confirmed` | – | ignored |
+| USB detach / I/O error | PAUSED(link), port closed, wake lock released, notification "Paused — adapter disconnected" | event only (already paused) | FINAL(not started) | ignored |
+| Battery ≤ threshold +3 / ≤ 8 % | warning event + notification text (once per level band) | same | – | – |
+| Battery ≤ user threshold | STOPPING(battery_threshold) | STOPPING(battery_threshold) | abort → FINAL(not started) | – |
+| Battery ≤ 5 % (even charging) | STOPPING(battery_critical) | STOPPING(battery_critical) | abort | – |
+| Free space < reserve | STOPPING(storage_low) | STOPPING(storage_low) | abort | – |
+| Write fails (SQLiteFull / I/O) | STOPPING(storage_error) | STOPPING(storage_error) | abort | – |
+| Stop (user / notification) | STOPPING(user_stop) | STOPPING(user_stop) | abort | ignored |
+| Service `onDestroy` / `onTimeout` (API 35+) | STOPPING(service_destroyed), synchronous best effort | same | abort | – |
+| Process death (kill, crash, OOM, OS shutdown) | – (nothing runs) → recovery at next start (4.6) | – | – | – |
+
+**Idempotency rule:** the first terminal trigger decides `stopReason`. Every later trigger in STOPPING or FINAL is only appended as an event (`also_requested: battery_critical`, …) and changes nothing. A second Stop is a no-op. JVM tests run all permutations of {Stop, detach, battery_threshold, battery_critical, storage_error, service_destroyed} in every state and check:
+- exactly one final row;
+- no duplicate records;
+- every queued sample either committed or counted as lost.
+
+### 4.4 The stop sequence (all terminal triggers)
+
+These steps always run in this order, on the state-machine thread, with no network or UI wait in between:
+
+1. **Stop new requests.** The scheduler accepts no new job.
+   - For `battery_critical`, `storage_*` and `service_destroyed`, an in-flight request is **not** awaited. Its response is discarded and counted (`dataLoss.discardedJobs`), as `LoggerSession` does today on transport change.
+   - For `user_stop` and `battery_threshold`, the in-flight request may finish, up to its ELM timeout (max 3 s).
+2. **Flush.** One SQLite transaction writes the pending raw rows or samples, the pending events, `stopReason`, `endedAt`, `incompleteReasons`, the gap totals and `status = complete | incomplete`.
+   - The status is `complete` only if nothing was lost and there were no gaps. These are the same rules as `Recorder.finish()`.
+   - If the transaction fails, the status row is left as `recording` / `paused` on disk, so recovery later reports INTERRUPTED. The app never reports a state that is not on disk; this is the existing `finalWriteFailed` rule.
+3. **Close USB.** `PortOwner.release()` → `SerialSession.close(reason)`.
+4. **Release the wake lock**, then `stopForeground(STOP_FOREGROUND_DETACH)`. The final notification stays: "Recording stopped: phone battery 5 % — saved, incomplete".
+5. **Notify the UI if it is attached.** Export and history work from the store as soon as step 2 is done.
+
+**Battery cutoff, data side:** the target is that steps 1–3 take well under one second. The writer commits every 250 ms or every 200 records, so the batch pending at cutoff is small. Android may power off before 5 %, so zero loss is never claimed. Anything not committed is accounted for by recovery.
+
+### 4.5 Battery policy (pure function + service glue)
+
+- `recording/BatteryPolicy.kt` is a pure function: `(levelPct, charging, userThreshold|Off, alreadyWarned) → {ok | warn(kind) | stop(reason)}`.
+  - The critical stop at ≤ 5 % ignores `charging` and cannot be disabled.
+  - The user threshold is 6–50 or Off; the default is 15.
+- **Input:** the sticky `ACTION_BATTERY_CHANGED` broadcast (level × 100 / scale), registered by the service. Also a 30 s poll of `BatteryManager.BATTERY_PROPERTY_CAPACITY` as a backup.
+  - `adb shell dumpsys battery set level N` changes both, so C07/C08 can be simulated. They are recorded as simulated.
+- **Start refusal:** the level is at or below max(user threshold, 5).
+- **Warnings:** once per band per session, re-armed only if the level rises by at least 2 points.
+
+### 4.6 Crash / kill recovery
+
+- **Durability bound:** samples and events are committed every 250 ms or 200 records. The session row carries `lastHeartbeat` and `lastCommittedSeq`, updated in the same transaction. A process death loses at most the uncommitted batch.
+- **Detection:** at every process start (`Application.onCreate`, before any UI) `Recovery` scans for rows with status `recording` / `paused` that have no live service. Each one is set to `interrupted`, with:
+  - `endedAt = lastHeartbeat`;
+  - reason "app process ended (killed, crashed or phone shut down) — data after <lastHeartbeat> not recorded";
+  - an event `service_restart_detected`.
+
+  This is the same meaning as `recoverInterrupted()` in `recorder.js` today.
+- **No silent auto-resume:** the service returns `START_NOT_STICKY`. If the system recreated it, it would restart vehicle polling without the user's confirmation, which the Phase B rule forbids. After a kill the user starts a new recording; the interrupted one stays in history, marked.
+- **Renderer death (A only):** `onRenderProcessGone` → the service treats it like `transport_failure` (PAUSED) and recreates the WebView. Resume needs the user, as above.
+
+### 4.7 Storage guard
+
+- **Before Start:** `StatFs` free space ≥ 200 MB, otherwise Start is refused with an explicit reason.
+- **While recording:** checked every 30 s. Below a 50 MB reserve the recording stops with `storage_low` *before* SQLite can hit `SQLITE_FULL`, so the final status can still be written.
+- **Write errors:** `SQLiteFullException` or any write error → `storage_error`. The data committed so far stays readable and exportable. The failed batch is counted as lost in `lost.samples` / `lost.events`, with the reason.
+
+## 5. Single store and the IndexedDB migration contract
+
+### 5.1 Ownership
+
+| Recording | Authoritative store | Written by |
+|---|---|---|
+| Android vehicle recording (Phase C+) | native SQLite (`recording/store`, Room) | service only |
+| Android Demo recording (Phase C+) | the same native SQLite, source `demo` | JS `LoggerSession` + `Recorder` with `NativeBackend` (foreground only, labelled demo) |
+| Android recordings made with 0.2.x | IndexedDB until migrated, then native SQLite | migration only |
+| Web / standalone app | IndexedDB, unchanged | JS, as today |
+
+Two rules follow:
+- On Android, from Phase C on, no new data is written to IndexedDB.
+- A recording is never written to both stores.
+
+### 5.2 Native schema (Room, version 1)
+
+- **`sessions`:** the same fields as the IDB `sessions` object store: id, profile, car, source, status, stopReason, startedAt, endedAt, committed, lost, gaps, incompleteReasons, manifest JSON. Plus `acq` (`native` | `js` | `imported`), `lastHeartbeat` and `origin_import` (the migration record, 5.3).
+- **`raw_responses`** (B2): `(sessionId, seq)` primary key.
+- **`samples`:** `(sessionId, seq)` primary key. Used for JS-recorded sessions (Demo, imported legacy, or all of them under A).
+- **`events`:** `(sessionId, seq)` primary key.
+- All writes for one batch, together with the session row, go in one transaction. This is the same invariant as `IdbBackend.appendBatch()` today.
+
+### 5.3 Migration contract (IndexedDB → native)
+
+1. **Who reads:** only a page of the fixed origin can open its IndexedDB. The migration therefore runs **in the WebView at `https://appassets.androidplatform.net`**, with the existing `IdbBackend` (`zoeweb-logger`, DB version 1). It sends each session to Kotlin over the origin-restricted recorder channel.
+2. **When:** at the first launch of the Phase C build, before the history view loads. It runs once per session id.
+3. **Before import:** the existing `recoverInterrupted()` rule marks any `recording` / `paused` IDB session as `interrupted`.
+4. **Per session:**
+   - JS streams the session row and its samples and events in pages (`readSamples`, `readEvents`, 2000 per page). It also sends a SHA-256 over the canonical JSONL of the session (manifest, then samples, then events, in seq order).
+   - Kotlin writes everything in **one transaction**, recomputes the hash and checks the counts against `committed.samples` / `committed.events`. It commits only if both match.
+5. **Idempotency:** a `migrations` table keyed by IDB session id stores `{status: done|failed, hash, counts, at}`. A session marked `done` is skipped; a `failed` one is retried at the next launch. Importing the same id twice never creates a duplicate.
+6. **After success:** the IDB copy is **kept, read-only**. It is not deleted automatically, which gives a rollback source. The history view lists the native copy only. Deleting a recording in the app deletes both copies. A later, separately reviewed release may offer "free old storage", which deletes the verified IDB copies.
+7. **Rollback:**
+   - a failed transaction leaves nothing in SQLite, and IndexedDB is never modified, so failure is safe by construction;
+   - if the native store itself is unusable, the app shows the IDB sessions read-only with "not migrated" and offers export from IDB, as today;
+   - downgrading to a 0.2.x APK still finds the untouched IDB data.
+8. **Evidence (C10):** the session count, sample/event counts and an exported JSONL of one migrated session are compared with the same export made before the update.
+
+## 6. Record format compatibility
+
+- **CSV and JSONL** keep every existing column and manifest field, including `source`, `quality`, `fresh`, the `dataLoss` block, `incompleteReasons` and `notices`.
+- **New fields are additive:**
+  - `formatVersion: 3`;
+  - `acq: "native" | "js"`;
+  - time basis `response` with `request_sent_ms` / `response_end_ms` (B2);
+  - `serviceRestarts`;
+  - gap entries `kind: scheduler_late | link_loss | process_restart`.
+- **CSV:** new columns are appended at the end.
+- **Imported legacy sessions** export byte-for-byte as before, apart from an `imported` note in the manifest.
+- **The battery serial number** stays excluded (`IDENTIFYING_JOBS`). The native `JobPlan` validator also refuses `22 2162`, so it cannot be requested in a native recording either.
+
+## 7. Foreground service details
+
+- **Manifest:**
+  - `<service android:foregroundServiceType="connectedDevice" android:exported="false">`;
+  - permissions `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` (API 34+), `POST_NOTIFICATIONS` (API 33+, runtime) and `WAKE_LOCK`.
+- **Prerequisite for the `connectedDevice` type on API 34+:** USB permission for the open device. The service checks `UsbManager.hasPermission(device)` before `startForeground`.
+- **Start:** only from the user's Start in the visible app → `startForegroundService()`. `startForeground()` is called within the first seconds, before any USB work. Since API 31 a background start throws `ForegroundServiceStartNotAllowedException`; the design never starts from the background.
+- **Notification:**
+  - one ongoing notification: state, elapsed time, sample count, battery level;
+  - actions: Stop, and Open app. Resume is intentionally absent: it needs the in-app confirmation.
+- **Wake lock:** one `PARTIAL_WAKE_LOCK`, held **only in RUNNING**, acquired with a 10 min timeout and renewed by the scheduler. It is released in PAUSED, STOPPING and on any error. The spike (3.4) measures whether acquisition works with the screen off without it. It stays only if needed.
+- **HyperOS:** the owner records the battery-saver / autostart settings used in C03. No setting is changed programmatically.
+- **API 29 (minimum):** `foregroundServiceType` exists from API 29. No `POST_NOTIFICATIONS` and no type permission are needed there.
+
+## 8. Code structure (planned, not yet written)
+
+```
+android/app/src/main/java/io/github/wsedfdee/zoeweblogger/
+  serial/PortOwner.kt              single SerialSession holder + single I/O thread (both alternatives)
+  serial/SerialBridge.kt           uses PortOwner; no longer closes a port held by the service
+  recording/RecordingService.kt    FGS, notification, wake lock, battery + storage monitoring
+  recording/RecordingStateMachine.kt   pure, JVM-tested (section 4)
+  recording/BatteryPolicy.kt       pure, JVM-tested
+  recording/Recovery.kt            interrupted-session detection at process start
+  recording/RecorderChannel.kt     third origin-restricted listener `ZoeWebRec`: start(plan)/pause/resume(confirm)/stop/status/list/read pages/delete/migrate
+  recording/store/…                Room DB, DAOs, migration table
+  acq/JobPlan.kt, acq/Scheduler.kt, acq/ElmDriver.kt   (B only)
+js/platform/android-recorder.js    UI facade with the LoggerController surface used by js/screens/logger.js
+js/logger/storage.js               + NativeBackend (Android only; web/standalone keep IdbBackend)
+js/logger/raw-decode.js            (B2) raw row → sample records, using fields.js
+test/fixtures/scheduler-vectors.json, elm-transcripts/…    (B) shared JS/JVM vectors
+```
+
+`ZoeWebRec` follows the rules of the two existing channels:
+- `addWebMessageListener` restricted to the fixed origin, main frame only;
+- validated JSON with size limits;
+- no ELM or ECU text accepted, only a structured `JobPlan` that is validated natively.
+
+## 9. Decisions for the owner
+
+1. **Acquisition:** B2 (recommended), B1 or A. Also whether to run the short A/B spike first (recommended; a throw-away debug build, no storage code).
+2. **Deviation:** for A only, accept that request scheduling stays in JS, which deviates from the wording of `ANDROID_PHASES_BCD.md`.
+3. **Live screens during a native recording (B):** "plan fields only" first, with UI-only extra jobs later. The alternative is UI-only jobs from the start.
+4. **Notification permission denied (API 33+):**
+   - (a) allow recording with a persistent in-app warning that there is no notification, so Stop is only possible in the app (recommended);
+   - (b) refuse Start.
+5. **Long pause after link loss:** whether a recording paused by link loss should stop automatically after N minutes (`paused_too_long`), or wait for the user as today.
+6. **Migrated IndexedDB copies:** keep them until a later reviewed "free old storage" action (recommended), or delete them after verification.
+7. **Storage limits:** 200 MB free to start, 50 MB reserve.
+
+## 10. Test mapping
+
+| Case | Covered by (cloud/CI) | Owner (device) |
+|---|---|---|
+| C01 FGS start, notification permission | unit: state machine start refusals | Xiaomi + API 29 emulator (C12) |
+| C02 / C03 screen-off 30 / 120 min | – | Xiaomi + vLinker FS, car / charging |
+| C04 unplug, screen off | unit: detach in every state | Xiaomi |
+| C05 Activity destroyed | unit: PortOwner holder rules | Xiaomi |
+| C06 kill / crash | unit: Recovery on stale rows | Xiaomi (`adb shell am kill`, force-stop) |
+| C07 / C08 battery | unit: BatteryPolicy table, critical-while-charging | Xiaomi, simulated with `dumpsys battery` |
+| C09 concurrent triggers | unit: permutation test (4.3) | Xiaomi (Stop + unplug + simulated level) |
+| C10 migration | Node: canonical-JSONL hash; JVM: import transaction, idempotency | Xiaomi, update over 0.2.6 |
+| C11 full storage | unit: storage guard, SQLiteFull path | Xiaomi (fill storage) or emulator |
+| C12 API 29 | build + lint | API 29 emulator, Demo |
+
+Mocks and unit tests establish logic only. Screen-off recording is reported as verified only after the owner's physical 30 and 120 min runs.
