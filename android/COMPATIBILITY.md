@@ -419,8 +419,8 @@ recording 15:46:47Z.
     - Any rejected message during an active export now fails that export at
       once, with an error shown in the app and the partial file deleted where
       the storage provider allows it.
-  - Node test with quote-heavy JSONL and emoji added. The re-test on the phone
-    is pending: export the 15:46:47Z recording again as JSONL.
+  - Node test with quote-heavy JSONL and emoji added. Confirmed on the phone
+    with a larger export on 0.2.6 (see the run of 2026-12-14 below).
 
 ## Owner charging run 2026-12-11 16:03 UTC — recording made with 0.2.5 (`5be18bf-android`)
 
@@ -446,3 +446,24 @@ committed counts, so the export is complete.
   nothing was recorded in those gaps. Charging sessions are where this matters
   most. Recording in the background or with the screen off needs the Phase C
   foreground service. Until then the app has to stay on screen.
+
+## Owner driving run 2026-12-14 05:29 UTC — 0.2.6 (`3327862-android`)
+
+Evidence: the JSONL export (2.55 MB, 7161 lines), the samples CSV (7156 lines)
+and the events CSV of Driving recording 05:29:02Z, shared in the session chat
+(not committed).
+
+- **JSONL export of a large recording (0.2.6 fix): PASS.**
+  - 7161 lines: the manifest, 7155 samples and 5 events. This matches the
+    manifest's committed counts. Every line parses as JSON.
+  - The file is about 9× the size that failed on 0.2.5, so the chunking fix
+    holds well beyond the original failure.
+  - The CSV has the same 7155 samples.
+- **Driving recording with vehicle data, about 18.5 min: PASS.**
+  - 7155 samples, all `vehicle`/`ok`; 4982 jobs, 0 job errors.
+  - `dataLoss.complete: true`, nothing dropped. No battery serial number.
+- **Why it is marked INCOMPLETE:** the app went to the background 3.7 s after
+  Start (05:29:06Z) and came back at 05:29:21Z. The logger recorded one 9.9 s
+  host gap with no data and marks the whole recording INCOMPLETE, as designed.
+  There was no link loss and no read error. Same Phase C background limit as
+  the charging run.
