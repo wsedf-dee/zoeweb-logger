@@ -467,3 +467,21 @@ and the events CSV of Driving recording 05:29:02Z, shared in the session chat
   host gap with no data and marks the whole recording INCOMPLETE, as designed.
   There was no link loss and no read error. Same Phase C background limit as
   the charging run.
+
+## Phase C A/B spike 2026-12-14 — Xiaomi 14T Pro (API 36), WebView 158.0.8127.92, spike build `6228179`
+
+Evidence: two spike CSV files (timing and counts only), shared in the session chat (not committed). Bench setup: vLinker FS on OTG, no car, screen off for the whole run. Probe B sent `atrv` once per second through `SerialSession` / `ReadOnlyFilter`. HyperOS battery settings of the spike app were not reported.
+
+| Run | Duration | Probe B prompts | Rate | Timeouts / rejected | Worst scheduling delay | Request round trip | Doze active |
+|---|---|---|---|---|---|---|---|
+| 1: no wake lock | 34.8 min (stopped by the user) | 530 | 0.25 per second | 0 / 0 | 80.4 s; over 1 s in 37 of 44 rows | normal, except 1 request at 5.2 s (spanned a suspend) | from about 7 min |
+| 2: partial wake lock | 30 min | 1799 of 1800 slots | 1.00 per second | 0 / 0 | 4 ms | avg 9–22 ms, max 50 ms | 168 of 180 rows |
+
+- **Native acquisition with the screen off (B), with a wake lock: PASS.**
+  - The cadence held for the full 30 min. Doze was active for most of the run, and there were no timeouts.
+  - Phone battery went from 80 % to 78 %, on the bench, with the adapter powered by the phone.
+- **Without a wake lock: FAIL as a recording method.** The foreground service alone did not keep the CPU awake. The loop and the 10 s row writer stalled for up to 2 min at a time. This matches the gaps the WebView logger showed in Phase B.
+  - Conclusion for the design: the `PARTIAL_WAKE_LOCK` held in RUNNING (design §7) is required, not optional.
+- **Probe A (detached WebView): NOT TESTED.** A spike bug was found: the asset handler mapped `/spike/a.html` to a missing file. The page never loaded, so there are no results; this is not a WebView result.
+  - The bug is fixed in the spike source.
+  - Probe A was reference only. The owner already chose B2, so a re-run is optional.

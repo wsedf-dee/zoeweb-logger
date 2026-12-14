@@ -184,7 +184,8 @@ class SpikeService : Service() {
         }
         val loader = WebViewAssetLoader.Builder()
             .setDomain(LocalOrigin.HOST)
-            .addPathHandler("/spike/", WebViewAssetLoader.AssetsPathHandler(this))
+            // the handler gets the path AFTER its prefix: "/" + "spike/a.html" → assets/spike/a.html
+            .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
         val wv = WebView(MutableContextWrapper(applicationContext))
         wv.settings.javaScriptEnabled = true

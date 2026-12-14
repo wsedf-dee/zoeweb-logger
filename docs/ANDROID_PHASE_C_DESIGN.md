@@ -343,7 +343,7 @@ Two rules follow:
 - **Notification:**
   - one ongoing notification: state, elapsed time, sample count, battery level;
   - actions: Stop, and Open app. Resume is intentionally absent: it needs the in-app confirmation.
-- **Wake lock:** one `PARTIAL_WAKE_LOCK`, held **only in RUNNING**, acquired with a 10 min timeout and renewed by the scheduler. It is released in PAUSED, STOPPING and on any error. The spike (3.4) measures whether acquisition works with the screen off without it. It stays only if needed.
+- **Wake lock:** one `PARTIAL_WAKE_LOCK`, held **only in RUNNING**, acquired with a 10 min timeout and renewed by the scheduler. It is released in PAUSED, STOPPING and on any error. The spike showed it is required: without it the acquisition loop stalled for up to 80 s with the screen off (section 11.1).
 - **HyperOS:** the owner records the battery-saver / autostart settings used in C03. No setting is changed programmatically.
 - **API 29 (minimum):** `foregroundServiceType` exists from API 29. No `POST_NOTIFICATIONS` and no type permission are needed there.
 
@@ -418,3 +418,16 @@ Runs requested from the owner, bench (adapter on OTG, no car needed), screen off
 2. 30 min with a partial wake lock.
 
 The evidence is recorded in `android/COMPATIBILITY.md` as spike results, not as C02/C03.
+
+### 11.1 Spike result (2026-12-14, Xiaomi 14T Pro, API 36)
+
+Details are in `android/COMPATIBILITY.md`.
+
+- **Probe B with a partial wake lock:** 1799 of 1800 one-second slots answered in 30 min with the screen off and Doze active. 0 timeouts, worst scheduling delay 4 ms.
+- **Probe B without a wake lock:** 25 % of slots answered; the loop stalled for up to 80 s.
+- **Probe A:** no data (spike bug, fixed); not needed for the B2 decision.
+
+Consequences for the implementation:
+- The `PARTIAL_WAKE_LOCK` in RUNNING (section 7) is **required**. It is still released in PAUSED, STOPPING and on error, with a timeout that the scheduler renews.
+- The native B2 path is confirmed feasible with the screen off on the target phone. This is a bench result with `atrv` only; the C02/C03 car runs remain the acceptance evidence.
+
