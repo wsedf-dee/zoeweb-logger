@@ -24,3 +24,8 @@ Recorded at the start of Android Phase B work (2026-12-10).
 
 Phase B is stacked on PR #3. Review and merge PR #3 first; the Phase B PR targets
 `main` after that (or `claude/nifty-goldberg-cpm9yw` while PR #3 is open).
+
+## Phase C baseline (2026-12-14)
+- `main` at `b1b929d`: PR #3 (Phase A, head `26e1efc`, merge `14aa2b1`) and PR #4 (Phase B, head `855242b`, merge `b1b929d`) are merged.
+- Phase C starts from `b1b929d` on the session branch `claude/nifty-goldberg-cpm9yw`, fast-forwarded to `main`.
+- Open PRs: none.
