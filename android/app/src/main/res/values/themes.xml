@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ZoeWeb" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">@color/zoe_bg</item>
+        <item name="colorPrimaryDark">@color/zoe_bg</item>
+        <item name="colorAccent">@color/zoe_accent</item>
+        <item name="android:windowBackground">@color/zoe_bg</item>
+        <item name="android:statusBarColor">@color/zoe_bg</item>
+        <item name="android:navigationBarColor">@color/zoe_bg</item>
+    </style>
+    <!-- compact status text in the native bar above the web app -->
+    <style name="TextAppearance.ZoeWeb.ToolbarStatus" parent="TextAppearance.AppCompat.Widget.ActionBar.Title">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/zoe_text</item>
+    </style>
+</resources>

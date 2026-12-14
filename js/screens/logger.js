@@ -9,6 +9,7 @@ import { el, section } from '../ui/widgets.js';
 import { PROFILES } from '../logger/profiles.js';
 import { exportStored } from '../logger/export.js';
 import { STATUS } from '../logger/recorder.js';
+import { isAndroidShell, saveViaAndroid } from '../platform/android.js';
 
 const fmtDur = ms => {
   if (!Number.isFinite(ms) || ms < 0) return '—';
@@ -173,8 +174,12 @@ export class LoggerScreen extends Screen {
       const sinf = st.storage;
       storageLine.textContent = sinf.backend === 'memory'
         ? '⚠ IndexedDB unavailable — recordings are kept in memory only and are LOST on reload.'
-        : `Storage: IndexedDB · used ${fmtBytes(sinf.usage)} of ${fmtBytes(sinf.quota)} · persistent: ${sinf.persisted === true ? 'yes' : sinf.persisted === false ? 'no (may be evicted under disk pressure)' : 'unknown'}`;
-      persistBtn.style.display = sinf.persisted === true ? 'none' : '';
+        : isAndroidShell
+          ? `Storage: app-private WebView storage (IndexedDB) · used ${fmtBytes(sinf.usage)} of ${fmtBytes(sinf.quota)} · ` +
+            'kept across app restarts and updates; deleted when the app is uninstalled or its data is cleared. ' +
+            'Android WebView cannot mark it as persistent — export important recordings.'
+          : `Storage: IndexedDB · used ${fmtBytes(sinf.usage)} of ${fmtBytes(sinf.quota)} · persistent: ${sinf.persisted === true ? 'yes' : sinf.persisted === false ? 'no (may be evicted under disk pressure)' : 'unknown'}`;
+      persistBtn.style.display = sinf.persisted === true || isAndroidShell ? 'none' : '';
     };
 
     /* ---------- history */
@@ -192,6 +197,13 @@ export class LoggerScreen extends Screen {
     const doExport = (id, kind) => act(async () => {
       say('Exporting…');
       const r = await exportStored(ctl.backend, id, kind);
+      if (isAndroidShell) {
+        // Android app: save through the system document picker (no downloads in a WebView)
+        say('Choose where to save ' + r.fileName + '…');
+        const res = await saveViaAndroid(r);
+        say(res.saved ? `Saved ${r.fileName} (${r.rows} rows).` : 'Export cancelled — nothing was saved.');
+        return;
+      }
       downloadChunks(r.chunks, r.fileName, r.mime);
       say(`Exported ${r.fileName} (${r.rows} rows).`);
     });

@@ -43,6 +43,8 @@ export class LoggerController {
    * @param {object} [o.sessionOptions] extra LoggerSession options (tests)
    * @param {boolean} [o.autoResumeDemo=true]     resume a DEMO recording automatically after reconnect
    * @param {boolean} [o.autoResumeVehicle=false]  same for real vehicle data (off: needs user confirmation)
+   * @param {boolean} [o.persistRequests=true]  call navigator.storage.persist() (button + first recording);
+   *                                   false where the host never grants it (Android WebView)
    * @param {object} [o.env]            { document, window, navigator } (tests)
    */
   constructor(o = {}) {
@@ -57,6 +59,7 @@ export class LoggerController {
     this.sessionOptions = o.sessionOptions || {};
     this.autoResumeDemo = o.autoResumeDemo ?? true;
     this.autoResumeVehicle = o.autoResumeVehicle ?? false;
+    this.persistRequests = o.persistRequests ?? true;
     this._reconnectNotified = false;
     const g = globalThis;
     this.env = { document: g.document, window: g.window, navigator: g.navigator, ...(o.env || {}) };
@@ -125,6 +128,7 @@ export class LoggerController {
   /** Ask the browser not to evict our data under storage pressure. */
   async requestPersistence() {
     const st = this.env.navigator?.storage;
+    if (!this.persistRequests) return this.storageInfo.persisted;
     if (!st?.persist) { this.storageInfo.persisted = null; return null; }
     try { this.storageInfo.persisted = await st.persist(); } catch { this.storageInfo.persisted = false; }
     if (this.storageInfo.persisted === false) {
@@ -184,7 +188,7 @@ export class LoggerController {
     this._active = { ms: 0, since: Date.now() };
     this._lastTick = Date.now();
     this._timer = setInterval(() => this._tick(), this.tickMs);
-    if (this.storageInfo.persisted === null || this.storageInfo.persisted === false) this.requestPersistence().catch(() => {});
+    if (this.persistRequests && (this.storageInfo.persisted === null || this.storageInfo.persisted === false)) this.requestPersistence().catch(() => {});
     this._acquireWakeLock();
     this._emit();
     return session;

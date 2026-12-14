@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="zoe_bg">#FF1A2029</color>
+    <color name="zoe_surface">#FF222A35</color>
+    <color name="zoe_accent">#FF3DDC84</color>
+    <color name="zoe_text">#FFE6EAF0</color>
+</resources>

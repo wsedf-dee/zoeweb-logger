@@ -23,6 +23,7 @@ import { ExpertScreen } from './screens/expert.js';
 import { ServiceScreen } from './screens/service.js';
 import { LoggerScreen } from './screens/logger.js';
 import { LoggerController } from './logger/controller.js';
+import { isAndroidShell, ANDROID_HIDDEN_SCREENS, ANDROID_TRANSPORTS } from './platform/android.js';
 
 export const APP_VERSION = '2026-09-08.1';
 // set by build/build.mjs in the single-file build; identifies the exact code in logger exports
@@ -31,7 +32,11 @@ const BUILD = (typeof window !== 'undefined' && window.__ZOEWEB_BUILD__) || { ve
 const settings = {
   get car() { return localStorage.getItem('zoe.car') || 'ZOE'; },
   set car(v) { localStorage.setItem('zoe.car', v); },
-  get transport() { return localStorage.getItem('zoe.transport') || 'demo'; },
+  get transport() {
+    const t = localStorage.getItem('zoe.transport') || 'demo';
+    // Android app, Phase A: no vehicle transport exists yet, whatever was stored
+    return isAndroidShell && !ANDROID_TRANSPORTS.includes(t) ? 'demo' : t;
+  },
   set transport(v) { localStorage.setItem('zoe.transport', v); },
   get baud() { return parseInt(localStorage.getItem('zoe.baud') || '115200', 10); },
   set baud(v) { localStorage.setItem('zoe.baud', String(v)); },
@@ -73,6 +78,11 @@ class SettingsScreen extends Screen {
       ['ble', 'Bluetooth LE ELM327 (Web Bluetooth)', BleTransport.available, whyNot('bluetooth')],
       ['ws', 'Classic Bluetooth via PC bridge (WebSocket)', WsTransport.available, ''],
     ];
+    if (isAndroidShell) {
+      for (const o of options) {
+        if (!ANDROID_TRANSPORTS.includes(o[0])) { o[2] = false; o[3] = 'not available in the Android app yet'; }
+      }
+    }
     for (const [v, label, avail, reason] of options) {
       trSel.append(el('option', { value: v, ...(avail ? {} : { disabled: '' }), ...(settings.transport === v ? { selected: '' } : {}) },
         label + (avail ? '' : ' — ' + reason)));
@@ -97,6 +107,11 @@ class SettingsScreen extends Screen {
             if (!app.connected || app.transport instanceof DemoTransport) { app.setStatus('Connect to a real car first to detect it.', 'warn'); return; }
             await app.poller.pause(); try { await app.autoDetectCar(); } finally { app.poller.resume(); }
           } }, 'Detect car now'))),
+      isAndroidShell ? section('Dongle',
+        el('div', { class: 'toolbar' }, el('label', {}, 'Connection'), trSel),
+        el('p', { class: 'hint' },
+          'Android app: only the Demo connection is available in this version. ' +
+          'USB adapters can be inspected (not opened) in the app menu → USB diagnostics.')) :
       section('Dongle',
         el('div', { class: 'toolbar' }, el('label', {}, 'Connection'), trSel),
         el('div', { class: 'toolbar' }, el('label', {}, 'Serial baud rate'), baudSel),
@@ -115,7 +130,11 @@ class SettingsScreen extends Screen {
       section('About', el('p', { class: 'hint' },
         'ZoeWeb is a web port of CanZE (canze.fisch.lu), reusing its GPL-3.0 vehicle databases. ' +
         'It reads (and, in the Pro console, writes) diagnostic data of Renault ZE cars via an OBD2 dongle. ' +
-        'Use at your own risk; never operate while driving.')),
+        'Use at your own risk; never operate while driving.'),
+        ...(isAndroidShell ? [el('p', { class: 'hint' },
+          'Android app: read-only. Screens that can write to an ECU (DTC clear, Service, Backups, Pro, Expert) ' +
+          'are not included, and only the Demo connection is available in this version. ' +
+          'Licence and source: app menu → About.')] : [])),
     );
   }
 }
@@ -127,6 +146,8 @@ class App {
       new RangeScreen(), new ConsumptionScreen(), new ClimateScreen(), new TiresScreen(),
       new BrakingScreen(), new LoggerScreen(), new DtcScreen(), new ServiceScreen(), new BackupsScreen(), new AllDataScreen(), new ProScreen(), new ExpertScreen(), new SettingsScreen(),
     ];
+    // Android app: screens that can write to an ECU are not offered at all (read-only app)
+    if (isAndroidShell) this.screens = this.screens.filter(s => !ANDROID_HIDDEN_SCREENS.includes(s.id));
     this.current = null;
     this.transport = null;
     this.elm = null;
@@ -136,7 +157,9 @@ class App {
     this.connected = false;
     this.journal = new WriteJournal();
     // app-level so a recording survives screen changes; uses this.poller/this.db live
-    this.logger = new LoggerController({ app: this, appVersion: APP_VERSION, build: BUILD });
+    this.logger = new LoggerController({ app: this, appVersion: APP_VERSION, build: BUILD,
+      // Android WebView never grants navigator.storage.persist(): do not ask (and do not warn on every try)
+      persistRequests: !isAndroidShell });
   }
 
   async start() {
@@ -311,7 +334,8 @@ class App {
 const app = new App();
 document.getElementById('menu-btn').addEventListener('click', () =>
   document.getElementById('sidebar').classList.toggle('open'));
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+// not in the Android app: its files are bundled in the APK, a SW cache could only serve stale code
+if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !isAndroidShell) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 document.getElementById('app-version').textContent = 'v' + APP_VERSION + (BUILD.version !== 'dev' ? ` (${BUILD.version})` : '') + ' · ';
