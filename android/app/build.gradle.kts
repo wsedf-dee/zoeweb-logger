@@ -54,6 +54,7 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = false
+        unitTests.isIncludeAndroidResources = true
         // shared read-only vectors, also checked by the Node tests (test/readonly-filter-vectors.test.mjs)
         unitTests.all { test ->
             val vectors = rootProject.file("../test/fixtures/readonly-filter-vectors.json")
@@ -80,6 +81,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // real org.json on the JVM test classpath (android.jar only has stubs)
     testImplementation("org.json:json:20250517")
+    // JVM tests of the SQLite recording store run against a real SQLite (Robolectric native mode)
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("androidx.test:core:1.7.0")
 }
 
 /*

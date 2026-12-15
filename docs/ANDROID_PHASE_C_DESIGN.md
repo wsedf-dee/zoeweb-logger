@@ -287,7 +287,7 @@ These steps always run in this order, on the state-machine thread, with no netwo
 
 | Recording | Authoritative store | Written by |
 |---|---|---|
-| Android vehicle recording (Phase C+) | native SQLite (`recording/store`, Room) | service only |
+| Android vehicle recording (Phase C+) | native SQLite (`recording/store`) | service only |
 | Android Demo recording (Phase C+) | the same native SQLite, source `demo` | JS `LoggerSession` + `Recorder` with `NativeBackend` (foreground only, labelled demo) |
 | Android recordings made with 0.2.x | IndexedDB until migrated, then native SQLite | migration only |
 | Web / standalone app | IndexedDB, unchanged | JS, as today |
@@ -296,13 +296,24 @@ Two rules follow:
 - On Android, from Phase C on, no new data is written to IndexedDB.
 - A recording is never written to both stores.
 
-### 5.2 Native schema (Room, version 1)
+### 5.2 Native schema (SQLite, version 1)
 
-- **`sessions`:** the same fields as the IDB `sessions` object store: id, profile, car, source, status, stopReason, startedAt, endedAt, committed, lost, gaps, incompleteReasons, manifest JSON. Plus `acq` (`native` | `js` | `imported`), `lastHeartbeat` and `origin_import` (the migration record, 5.3).
-- **`raw_responses`** (B2): `(sessionId, seq)` primary key.
-- **`samples`:** `(sessionId, seq)` primary key. Used for JS-recorded sessions (Demo, imported legacy, or all of them under A).
-- **`events`:** `(sessionId, seq)` primary key.
-- All writes for one batch, together with the session row, go in one transaction. This is the same invariant as `IdbBackend.appendBatch()` today.
+Implemented in `recording/store/SqliteRecordingStore.kt` with plain `SQLiteOpenHelper`. Room was dropped during implementation (B2 step 3): it adds an annotation processor and hides the transactions this store depends on. The journal is WAL with `synchronous=FULL`, so a returned commit survives a process kill or power loss.
+
+- **`sessions`:**
+  - the IDB `sessions` fields: id, profile, car, source, status, stop_reason, started_at, ended_at, committed and lost counts (raw / samples / events), incomplete_reasons (JSON array), manifest JSON;
+  - plus `acq` (`native` | `js` | `imported`), `last_heartbeat`, the last committed seq per table and `meta_json` (plan, intervals, build info);
+  - gaps are not a column: they are `gap` events in `events`, and the exporter folds them into the manifest.
+- **`raw_responses`** (B2): `(session_id, seq)` primary key; job key, request-sent and response-end times (wall clock and monotonic), outcome (`ok`, `no_data`, `nrc`, `timeout`, `error`, `discarded`), error text, payload hex.
+- **`samples`:** `(session_id, seq)` primary key, the sample record as JSON. Used for JS-recorded sessions (Demo and imported legacy).
+- **`events`:** `(session_id, seq)` primary key; host time, monotonic time, type, detail JSON.
+- **`migrations`:** the bookkeeping of 5.3, keyed by IDB session id.
+- **Rules enforced by the store (JVM-tested):**
+  - all writes for one batch, together with the session row, go in one transaction. This is the same invariant as `IdbBackend.appendBatch()` today;
+  - seqs only grow, so a duplicate or out-of-order record rejects the whole batch and nothing is written;
+  - a session that is `complete`, `incomplete` or `interrupted` accepts no more data;
+  - `interrupted` is set only by recovery (4.6). At process start, every `recording` / `paused` session the service does not own becomes `interrupted`. In one transaction it gets `ended_at` = last heartbeat, an incomplete reason and a `service_restart_detected` event. This step is idempotent;
+  - a full disk raises `StoreException(full = true)`, and the state machine turns that into `STORAGE_ERROR` (4.7).
 
 ### 5.3 Migration contract (IndexedDB → native)
 
@@ -358,7 +369,7 @@ android/app/src/main/java/io/github/wsedfdee/zoeweblogger/
   recording/BatteryPolicy.kt       pure, JVM-tested
   recording/Recovery.kt            interrupted-session detection at process start
   recording/RecorderChannel.kt     third origin-restricted listener `ZoeWebRec`: start(plan)/pause/resume(confirm)/stop/status/list/read pages/delete/migrate
-  recording/store/…                Room DB, DAOs, migration table
+  recording/store/…                SQLite store, recovery, migration table
   acq/JobPlan.kt, acq/Scheduler.kt, acq/ElmDriver.kt   (B only)
 js/platform/android-recorder.js    UI facade with the LoggerController surface used by js/screens/logger.js
 js/logger/storage.js               + NativeBackend (Android only; web/standalone keep IdbBackend)
