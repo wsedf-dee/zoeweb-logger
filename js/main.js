@@ -233,7 +233,29 @@ class App {
     if (this.current) { const cur = this.current; this.current = null; this.show(cur.id); }
   }
 
+  /**
+   * Android only (called by the native recorder facade): while the recording service
+   * holds the USB adapter, the live connection cannot be opened, so the button says why.
+   */
+  setRecorderHoldsAdapter(on) {
+    if (this._recorderHoldsAdapter === on) return;
+    this._recorderHoldsAdapter = on;
+    if (on) {
+      this.$connBtn.textContent = 'Recording…';
+      this.$connBtn.disabled = true;
+      this.$connBtn.title = 'The recording service uses the USB adapter. Stop the recording to connect again.';
+    } else {
+      this.$connBtn.disabled = false;
+      this.$connBtn.title = '';
+      this.$connBtn.textContent = this.connected ? 'Disconnect' : 'Connect';
+    }
+  }
+
   async connect() {
+    if (this._recorderHoldsAdapter) {
+      this.setStatus('The recording service uses the USB adapter — stop the recording first.', 'warn');
+      return;
+    }
     try {
       const kind = settings.transport;
       this.transport =

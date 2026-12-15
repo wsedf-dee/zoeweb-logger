@@ -391,7 +391,10 @@ export class AndroidLoggerController {
   requestPersistence() { return this.inner.requestPersistence(); }
 
   onChange(fn) { this._listeners.add(fn); return () => this._listeners.delete(fn); }
-  _emit() { for (const fn of this._listeners) { try { fn(this); } catch (e) { console.error(e); } } }
+  _emit() {
+    this.app.setRecorderHoldsAdapter?.(this.nativeActive);
+    for (const fn of this._listeners) { try { fn(this); } catch (e) { console.error(e); } }
+  }
   _warn(text) {
     this.warnings.push({ t: Date.now(), text });
     if (this.warnings.length > 50) this.warnings.shift();

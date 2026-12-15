@@ -244,7 +244,9 @@ test('android: a USB recording starts in the native recorder with a job plan onl
   assert.equal(start.plan.profileId, 'driving');
   assert.deepEqual(Object.keys(start).sort(), ['baud', 'id', 'intervals', 'plan', 'type', 'userThreshold', 'v']);
   for (const j of start.plan.jobs) assert.ok(j.type === 'free' || /^(21[0-9a-f]{2}|22[0-9a-f]{4})$/.test(j.requestId), j.key);
-  assert.equal(await page.textContent('#connect-btn'), 'Connect', 'the web link was released for the service');
+  // the web link was released for the service, and Connect stays blocked while it holds the adapter
+  assert.equal(await page.textContent('#connect-btn'), 'Recording…');
+  assert.ok(await page.isDisabled('#connect-btn'));
   assert.ok(await page.isVisible('#lg-notif'), 'notification-permission warning shown');
   assert.match(await page.textContent('#lg-bg-warning'), /background service/);
   await page.click('#lg-stop');
@@ -253,6 +255,8 @@ test('android: a USB recording starts in the native recorder with a job plan onl
   const row = await page.textContent('#lg-history tr[data-status=incomplete]');
   assert.match(row, /42 responses/);
   assert.match(row, /INCOMPLETE · 1 discarded/);
+  assert.equal(await page.textContent('#connect-btn'), 'Connect');
+  assert.ok(!(await page.isDisabled('#connect-btn')));
   assert.deepEqual(errors, []);
   await ctx.close();
 });

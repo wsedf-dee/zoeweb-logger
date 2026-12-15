@@ -122,6 +122,8 @@ async function setup({ connected = true } = {}) {
     transport: new AndroidUsbTransport(115200, { postMessage() {}, addEventListener() {} }),
     async disconnect() { this.disconnects++; this.connected = false; },
     setStatus(t) { this.statuses.push(t); },
+    holds: [],
+    setRecorderHoldsAdapter(on) { if (this.holds.at(-1) !== on) this.holds.push(on); },
   };
   const inner = fakeInner();
   const ctl = new AndroidLoggerController({ app, inner, rec, appVersion: '0.3.0-test', storage });
@@ -250,6 +252,7 @@ test('start with the USB adapter: disconnects the web link, sends a validated pl
   assert.deepEqual(Object.keys(msg).sort(), ['baud', 'id', 'intervals', 'plan', 'type', 'userThreshold', 'v']);
   assert.ok(ctl.active);
   assert.equal(ctl.session.id, SID);
+  assert.equal(app.holds.at(-1), true, 'Connect is blocked while the service holds the adapter');
 
   // live rows: counts, rates and the registry fields the screens show
   const rows = rawRows(db, 60, 50_000);
@@ -282,6 +285,7 @@ test('start with the USB adapter: disconnects the web link, sends a validated pl
   assert.equal(meta.id, SID);
   assert.equal(meta.committed.raw, 60);
   assert.equal(ctl.active, false);
+  assert.equal(app.holds.at(-1), false, 'Connect is free again after the recording');
   assert.ok(app.statuses.some(s => /Recording ended/.test(s)));
 });
 

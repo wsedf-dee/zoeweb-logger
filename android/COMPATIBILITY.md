@@ -499,7 +499,7 @@ Screen-off recording is "build-complete, device validation pending" until the ow
 
 | Case | Xiaomi 14T Pro (physical) | API 29 emulator | Notes |
 |---|---|---|---|
-| C01 FGS start, notification permission | PARTIAL on 0.3.1 (see below); retest on 0.3.2 | NOT TESTED | permission prompt + notification PASS; final text and bench INCOMPLETE fixed in 0.3.2 |
+| C01 FGS start, notification permission | PARTIAL (0.3.1, 0.3.2; see below) | NOT TESTED | prompt, notification, start/stop PASS; denied-permission path still NOT TESTED |
 | C02 Screen-off 30 min, car | NOT TESTED | SKIP | |
 | C03 Screen-off 120 min | NOT TESTED | SKIP | record the HyperOS settings used |
 | C04 Unplug while screen off | NOT TESTED | SKIP | |
@@ -513,6 +513,17 @@ Screen-off recording is "build-complete, device validation pending" until the ow
 | C12 API 29: FGS + notification in Demo | SKIP | NOT TESTED | Demo recordings do not use the service yet (step 7) |
 
 Cloud build checks for the step 6 build (2026-12-15): Node 142/142, browser 14/14 (simulated shell, not a WebView test), standalone 1/1, Android unit tests 154/154 (JVM/Robolectric, no device), debug APK build and lint PASS (no new warnings).
+
+## Owner bench run 2026-12-15 19:30–19:34 UTC — 0.3.2-phase-c-debug (no car)
+
+Xiaomi 14T Pro (API 36), vLinker FS on OTG, car not on the bus. Evidence: 3 screenshots and 4 JSONL exports, shared in the session chat (not committed).
+
+| Check | Result | Evidence |
+|---|---|---|
+| Bench recordings no longer falsely INCOMPLETE (0.3.1 fix) | PASS | charging 48 responses and driving 27 responses: `complete`, `schedulerLate.count` 0, `scheduleOverrunMaxMs` 6844 / 8342 (adapter busy with timing-out free frames, recorded as overrun only) |
+| User pause / resume | PASS | driving 26 responses: two `pause`/`resume` (user) event pairs, no requests while paused, `complete` |
+| Unplug during a recording (screen on; part of C04) | PASS | `pause` `transport_disconnected` "adapter detached", UI "Paused (transport disconnected)", "Resume (confirm)"; stopped by the user: INCOMPLETE "vehicle link lost at 19:32:28Z" |
+| Connect button during a native recording | **FAIL (0.3.2)** | After Start the web link is closed, so the button showed "Connect" while the service recorded. While the recording was PAUSED, Connect opened the adapter for the web app (screenshot: "Disconnect" + "Paused (transport disconnected)"); a confirmed resume could then not get the port. Fixed in 0.3.3: while the service holds the adapter (starting, running, paused, stopping) the button reads "Recording…" and is disabled |
 
 ## Owner C01 run 2026-12-15 17:25–17:29 UTC — 0.3.1-phase-c-debug, bench (no car)
 
