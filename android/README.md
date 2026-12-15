@@ -119,14 +119,14 @@ From 0.3.1 a recording started while connected through the USB adapter runs in t
 app's recording service (notification "ZoeWeb recording"), keeps going with the screen
 off, and is stored in the app's own database. Demo recordings still use the web logger
 until step 7. Record the HyperOS battery-saver / autostart settings you used.
-Simulated battery levels: `adb shell dumpsys battery unplug`, `adb shell dumpsys battery set level N`,
+The adapter occupies the USB-C port, so use adb over Wi-Fi (Developer options → Wireless debugging, `adb pair` / `adb connect`). Simulated battery levels: `adb shell dumpsys battery unplug`, `adb shell dumpsys battery set level N`,
 afterwards `adb shell dumpsys battery reset`; write them down as simulated.
 
 - **C01** Connect over USB (car or bench), Data Logger → Start. First start on Android 13+: the notification permission dialog. Allow → the "ZoeWeb recording" notification with Stop appears. Repeat with the permission denied (Settings → Apps → ZoeWeb → Notifications off): the recording still starts, and the screen shows the red "notifications are OFF" box while it runs.
 - **C02 / C03** Car, ignition on: Start (Driving or Charging profile), screen off for 30 / 120 min, then Stop. Expected: status COMPLETE, export CSV/JSONL: no gaps beyond the configured intervals (`host_mono_ms` steps), `formatVersion` 3, `acq` native.
 - **C04** While recording with the screen off, unplug the adapter. Expected: notification "Paused — adapter disconnected", in the app PAUSED (transport disconnected); plug in, Resume asks for confirmation; the recording ends INCOMPLETE with the loss time.
 - **C05** While recording, swipe the app away from recents. Expected: the notification stays and the recording continues; reopening the app shows it running in Data Logger.
-- **C06** While recording: `adb shell am kill io.github.wsedfdee.zoeweblogger` (or force-stop in Settings). Expected: on the next launch a warning that a recording was cut off; the history shows it INTERRUPTED with the data up to the end.
+- **C06** While recording: `adb shell am force-stop io.github.wsedfdee.zoeweblogger.debug` (debug build id), or Settings → Apps → ZoeWeb → Force stop. (`am kill` only kills a process Android considers safe to kill, so with a running foreground service it may do nothing: note what happened.) Expected: on the next launch a warning that a recording was cut off; the history shows it INTERRUPTED with the data up to the end.
 - **C07** Threshold 20 % (simulated battery): level 23 → warning; level 20 → stop, INCOMPLETE "stopped by: battery_threshold"; Start at 20 → refused.
 - **C08** Simulated level 8 → warning; level 5 → mandatory stop, also with the threshold Off and while charging (`dumpsys battery set ac 1`).
 - **C09** Stop in the notification, unplug and set level 5 at nearly the same time: one final state, no duplicate rows (export seq strictly increasing).
