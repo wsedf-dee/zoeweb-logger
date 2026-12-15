@@ -492,3 +492,22 @@ HyperOS settings (owner screenshots, 17:35–17:37 local time, after the runs):
 - **Probe A (detached WebView): NOT TESTED.** A spike bug was found: the asset handler mapped `/spike/a.html` to a missing file. The page never loaded, so there are no results; this is not a WebView result.
   - The bug is fixed in the spike source.
   - Probe A was reference only. The owner already chose B2, so a re-run is optional.
+
+## Owner regression run 2026-12-15 05:03–05:08 UTC — 0.3.0-phase-c (`a84bdf5-android`), PortOwner
+
+Xiaomi 14T Pro (API 36), WebView 158.0.8127.92, vLinker FS on OTG, bench (no car). Evidence: 9 screenshots and 2 redacted USB reports, shared in the session chat (not committed).
+
+| Check | Result | Evidence |
+|---|---|---|
+| B01 Connect on the bench | PASS | "Connected — USB vLinker FS (FtdiSerialDriver) @ 115200 Bd"; report 11: session OPEN, lines sent 46, blocked 0 |
+| B02 USB permission denied | PASS | "Connection failed: USB permission denied for the adapter"; Demo connects afterwards |
+| B03 Unplug, then plug in and Connect | PASS | "USB adapter disconnected (detached) — plug it in and press Connect", then Connected again |
+| Connect after the app was killed and reopened | PASS | Connected again, no "in use" error. Report 12: session OPEN, lines sent 275, blocked 0 |
+| Redacted report (B07 part) | PASS | session block present, serial number not read |
+
+**Messages after the kill/reopen run, explained: expected on the bench, not a defect.**
+- The reopened app showed the dashboard, so polling started at once. The adapter answered `CAN ERROR`, shown as "d:764.2121: CAN ERROR (car asleep or wrong car type?)" (`js/device/elm327.js`).
+- The adapter sends this reply when there is no CAN bus, which is the case on the bench.
+- Auto-detect then reported "Could not identify the car automatically — using Zoe Ph1…" for the same reason.
+- The replies reaching the app show that the USB path worked in both directions. The filter blocked nothing (0).
+- In the car (B04) these messages are not expected.
