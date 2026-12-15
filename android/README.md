@@ -113,11 +113,12 @@ WebView version are shown in the USB report (step T15).
 
 Useful logs: `adb logcat -s ExportChannel chromium` while testing exports.
 
-## Phase C device test steps (C01–C12), from 0.3.1-phase-c (use 0.3.2 or later)
+## Phase C device test steps (C01–C12), from 0.3.1-phase-c (use 0.3.4 or later)
 
 From 0.3.1 a recording started while connected through the USB adapter runs in the
 app's recording service (notification "ZoeWeb recording"), keeps going with the screen
-off, and is stored in the app's own database. Demo recordings still use the web logger
+off, and is stored in the app's own database. While it runs the Connect button reads
+"Recording…" and is disabled; after a user Stop the live USB connection comes back by itself. Demo recordings still use the web logger
 until step 7. Record the HyperOS battery-saver / autostart settings you used.
 The adapter occupies the USB-C port, so use adb over Wi-Fi (Developer options → Wireless debugging, `adb pair` / `adb connect`). Simulated battery levels: `adb shell dumpsys battery unplug`, `adb shell dumpsys battery set level N`,
 afterwards `adb shell dumpsys battery reset`; write them down as simulated.

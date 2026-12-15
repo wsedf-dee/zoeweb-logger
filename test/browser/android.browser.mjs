@@ -255,7 +255,8 @@ test('android: a USB recording starts in the native recorder with a job plan onl
   const row = await page.textContent('#lg-history tr[data-status=incomplete]');
   assert.match(row, /42 responses/);
   assert.match(row, /INCOMPLETE · 1 discarded/);
-  assert.equal(await page.textContent('#connect-btn'), 'Connect');
+  // after a user stop the live USB connection comes back by itself
+  await page.waitForFunction(() => document.getElementById('connect-btn').textContent === 'Disconnect', null, { timeout: 10000 });
   assert.ok(!(await page.isDisabled('#connect-btn')));
   assert.deepEqual(errors, []);
   await ctx.close();

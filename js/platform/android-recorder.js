@@ -422,8 +422,10 @@ export class AndroidLoggerController {
     const resolved = resolveProfile(profile, app.db, { intervals });
     const plan = buildJobPlan(resolved, app.db, { appVersion: this.appVersion });
     const baud = Number(app.transport.baud) || 115200;
-    // the recording service needs the adapter: end the live web connection first
+    // the recording service needs the adapter: end the live web connection first;
+    // it comes back after a user stop (_mayReconnect)
     await app.disconnect();
+    this._reconnectAfter = true;
     app.setStatus?.('Starting the recording service…');
     this._live = this._newLive(resolved, plan);
     const started = this._waitFor(s => s.state === 'RUNNING' || s.state === 'PAUSED');
@@ -439,7 +441,16 @@ export class AndroidLoggerController {
     } catch (e) {
       this._live = null;
       this._settle(e);
-      app.setStatus?.(`Recording not started: ${e.message} — press Connect for live values.`, 'warn');
+      const msg = `Recording not started: ${e.message}`;
+      if (this._reconnectAfter && !this.nativeActive && globalThis.document?.visibilityState !== 'hidden') {
+        this._reconnectAfter = false;
+        app.setStatus?.(`${msg} — reconnecting for live values…`, 'warn');
+        this._emit();
+        this._reconnect(msg);    // the web link was ended for nothing: bring it back
+      } else {
+        this._reconnectAfter = false;
+        app.setStatus?.(`${msg} — press Connect for live values.`, 'warn');
+      }
       throw e;
     }
     app.setStatus?.('Recording in the background service — live values for the recorded fields only.');
@@ -492,10 +503,47 @@ export class AndroidLoggerController {
     if (s.state === 'FINAL' && NATIVE_ACTIVE.has(prev.state)) {
       this._live = null;
       this._finished(s.sessionId);
-      this.app.setStatus?.(`Recording ended (${(s.stopReason || '').replace(/_/g, ' ')}). Press Connect for live values.`, s.storedStatus === STATUS.COMPLETE ? '' : 'warn');
+      const ended = `Recording ended (${(s.stopReason || '').replace(/_/g, ' ')}).`;
+      const level = s.storedStatus === STATUS.COMPLETE ? '' : 'warn';
+      if (this._mayReconnect(s)) {
+        this.app.setStatus?.(`${ended} Reconnecting for live values…`, level);
+        this._settle(null, s);
+        this._emit();             // frees the Connect button before connecting
+        this._reconnect(ended);
+        return;
+      }
+      this.app.setStatus?.(`${ended} Press Connect for live values.`, level);
     }
     this._settle(null, s);
     this._emit();
+  }
+
+  /**
+   * After a user stop the live USB connection that the recording took over comes back
+   * on its own, if the app is on screen and the adapter is still attached and permitted.
+   * Not after a battery, storage or system stop: the phone or the adapter needs attention.
+   */
+  _mayReconnect(s) {
+    if (!this._reconnectAfter) return false;
+    this._reconnectAfter = false;
+    if (s.stopReason !== 'user') return false;
+    if (s.adapterAttached === false || s.adapterPermitted === false) return false;
+    return globalThis.document?.visibilityState !== 'hidden';
+  }
+
+  async _reconnect(ended) {
+    const app = this.app;
+    if (app.connected) return;
+    if (typeof app.connect !== 'function') { app.setStatus?.(`${ended} Press Connect for live values.`, 'warn'); return; }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await app.connect();
+        if (app.connected) return;
+      } catch { /* connect() reports its own errors */ }
+      if (this.nativeActive) return;
+      await new Promise(r => setTimeout(r, 1000));   // the service may still be releasing the port
+    }
+    if (!app.connected) app.setStatus?.(`${ended} Press Connect for live values.`, 'warn');
   }
 
   _waitFor(pred, timeoutMs = 30000) {

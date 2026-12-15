@@ -121,6 +121,8 @@ async function setup({ connected = true } = {}) {
     db, connected, statuses: [], disconnects: 0,
     transport: new AndroidUsbTransport(115200, { postMessage() {}, addEventListener() {} }),
     async disconnect() { this.disconnects++; this.connected = false; },
+    connects: 0,
+    async connect() { this.connects++; this.connected = true; },
     setStatus(t) { this.statuses.push(t); },
     holds: [],
     setRecorderHoldsAdapter(on) { if (this.holds.at(-1) !== on) this.holds.push(on); },
@@ -286,10 +288,31 @@ test('start with the USB adapter: disconnects the web link, sends a validated pl
   assert.equal(meta.committed.raw, 60);
   assert.equal(ctl.active, false);
   assert.equal(app.holds.at(-1), false, 'Connect is free again after the recording');
-  assert.ok(app.statuses.some(s => /Recording ended/.test(s)));
+  assert.ok(app.statuses.some(s => /Recording ended \(user\)\. Reconnecting/.test(s)));
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(app.connects, 1, 'after a user stop the live USB connection comes back');
+  assert.equal(app.connected, true);
 });
 
-test('a refused start rejects with the reason and leaves the app disconnected with a hint', async () => {
+test('no automatic reconnect after a battery stop', async () => {
+  const { native, ctl, app } = await setup();
+  native.onRequest = (type) => {
+    if (type === 'rec.start') {
+      setTimeout(() => native.push({ type: 'rec.state', state: { ...native.state, state: 'RUNNING', sessionId: SID, startedAtMs: Date.now(), responses: 0, committedRaw: 0 } }), 5);
+      return { notificationsAllowed: true };
+    }
+    return undefined;
+  };
+  await ctl.init();
+  await ctl.start('driving');
+  native.push({ type: 'rec.state', state: { ...native.state, state: 'FINAL', sessionId: SID, stopReason: 'battery_threshold', storedStatus: 'incomplete' } });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(app.connects, 0);
+  assert.equal(app.connected, false);
+  assert.ok(app.statuses.some(s => /battery threshold\)\. Press Connect/.test(s)));
+});
+
+test('a refused start rejects with the reason and brings the live connection back', async () => {
   const { native, ctl, app } = await setup();
   native.onRequest = type => {
     if (type === 'rec.start') { setTimeout(() => native.push({ type: 'rec.refused', code: 'BATTERY_LOW', message: 'phone battery 14 % is at or below the stop threshold' }), 5); return {}; }
@@ -298,7 +321,9 @@ test('a refused start rejects with the reason and leaves the app disconnected wi
   await assert.rejects(() => ctl.start('driving'), /battery 14 %/);
   assert.equal(ctl.active, false);
   assert.ok(ctl.warnings.some(w => w.text.includes('Recording refused')));
-  assert.ok(app.statuses.some(s => /press Connect/.test(s)));
+  assert.ok(app.statuses.some(s => /Recording not started: .*reconnecting/.test(s)));
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(app.connects, 1);
 });
 
 test('a channel error on start (e.g. not in the foreground) rejects at once', async () => {

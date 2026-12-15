@@ -514,6 +514,16 @@ Screen-off recording is "build-complete, device validation pending" until the ow
 
 Cloud build checks for the step 6 build (2026-12-15): Node 142/142, browser 14/14 (simulated shell, not a WebView test), standalone 1/1, Android unit tests 154/154 (JVM/Robolectric, no device), debug APK build and lint PASS (no new warnings).
 
+## Owner bench run 2026-12-15 19:47–19:49 UTC — 0.3.3-phase-c-debug (no car)
+
+Xiaomi 14T Pro (API 36), vLinker FS on OTG, car not on the bus. Evidence: 2 screenshots and 1 JSONL export, shared in the session chat (not committed).
+
+| Check | Result | Evidence |
+|---|---|---|
+| Connect button while the service holds the adapter (0.3.2 fix) | PASS | button "Recording…", disabled; history row "recording", 20 responses |
+| 2 min recording with user pause/resume | PASS | 94 responses, `complete`, `schedulerLate.count` 0, `scheduleOverrunMaxMs` 8317; "Recording saved — 94 responses, complete." |
+| After Stop | owner request | the app was left "Disconnected"; the owner prefers to stay connected. 0.3.4: after a **user** stop (and after a refused start) the live USB connection is opened again by itself, if the app is on screen and the adapter is attached and permitted. Not after a battery, storage or system stop |
+
 ## Owner bench run 2026-12-15 19:30–19:34 UTC — 0.3.2-phase-c-debug (no car)
 
 Xiaomi 14T Pro (API 36), vLinker FS on OTG, car not on the bus. Evidence: 3 screenshots and 4 JSONL exports, shared in the session chat (not committed).
