@@ -8,10 +8,21 @@
       No storage permission: exports go through the system document picker (SAF).
     -->
 
+    <!--
+      Phase C recording service: a connectedDevice foreground service (the USB adapter),
+      its notification (runtime permission on API 33+) and a partial wake lock held
+      only while a recording runs. Still no INTERNET permission.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- USB OTG is optional so Demo mode works on phones without USB host support. -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <application
+        android:name=".ZoeWebApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
@@ -48,5 +59,10 @@
             android:exported="false"
             android:label="@string/about"
             android:parentActivityName=".MainActivity" />
+
+        <service
+            android:name=".recording.RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
     </application>
 </manifest>

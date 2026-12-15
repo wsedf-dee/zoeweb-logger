@@ -19,10 +19,6 @@ import androidx.core.content.IntentCompat
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
-import com.hoho.android.usbserial.driver.UsbSerialPort
-import com.hoho.android.usbserial.driver.UsbSerialProber
-import com.hoho.android.usbserial.util.SerialInputOutputManager
-import io.github.wsedfdee.zoeweblogger.usb.UsbReport
 import io.github.wsedfdee.zoeweblogger.web.LocalOrigin
 
 /**
@@ -128,11 +124,9 @@ class SerialBridge(private val context: Context, private val owner: PortOwner = 
         val m = usbManager ?: return post(SerialProtocol.error("this phone has no USB host support"))
         if (lease != null || pendingConnect != null) return post(SerialProtocol.error("the USB adapter is already connected"))
         owner.heldBy?.let { return post(SerialProtocol.error("the USB adapter is in use by $it")) }
-        val drivers = try { UsbSerialProber.getDefaultProber().findAllDrivers(m) } catch (e: Exception) { emptyList() }
-        val device = when (drivers.size) {
-            0 -> return post(SerialProtocol.error("no supported USB serial adapter found — plug the adapter in via USB-C OTG"))
-            1 -> drivers[0].device
-            else -> return post(SerialProtocol.error("more than one USB serial adapter attached — unplug the others"))
+        val device = when (val f = UsbPorts.findAdapter(m)) {
+            is UsbPorts.Found.One -> f.device
+            is UsbPorts.Found.Problem -> return post(SerialProtocol.error(f.message))
         }
         if (m.hasPermission(device)) { open(device, baud); return }
         pendingConnect = Pending(device, baud)
@@ -164,7 +158,7 @@ class SerialBridge(private val context: Context, private val owner: PortOwner = 
         }
         lease = l
         deviceId = device.deviceId
-        owner.open(l, opener = { openUsb(m, device, baud) }) { result ->
+        owner.open(l, opener = { UsbPorts.open(m, device, baud) }) { result ->
             main.post {
                 if (lease !== l) return@post
                 result.onFailure {
@@ -174,23 +168,6 @@ class SerialBridge(private val context: Context, private val owner: PortOwner = 
                 result.onSuccess { post(SerialProtocol.connected(it.label, it.device)) }
             }
         }
-    }
-
-    /** Runs on the PortOwner's I/O thread. */
-    private fun openUsb(m: UsbManager, device: UsbDevice, baud: Int): PortOwner.OpenedPort {
-        val id = "${UsbReport.hex4(device.vendorId)}:${UsbReport.hex4(device.productId)}"
-        val driver = UsbSerialProber.getDefaultProber().probeDevice(device) ?: error("adapter not recognised")
-        val port = driver.ports.firstOrNull() ?: error("adapter has no serial port")
-        val conn = m.openDevice(device) ?: error("cannot open the USB device")
-        try {
-            port.open(conn)
-            port.setParameters(baud, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE)
-        } catch (e: Exception) {
-            runCatching { port.close() }
-            throw e
-        }
-        val label = "USB ${device.productName ?: "serial adapter"} (${driver.javaClass.simpleName}) @ $baud Bd"
-        return PortOwner.OpenedPort(UsbPortIo(port), UsbReader(port), id, baud, label)
     }
 
     private fun write(msg: SerialProtocol.Message.Write) {
@@ -244,27 +221,5 @@ class SerialBridge(private val context: Context, private val owner: PortOwner = 
 
     private fun post(json: String) {
         runCatching { reply?.postMessage(json) }
-    }
-
-    private class UsbPortIo(private val port: UsbSerialPort) : PortIo {
-        override fun write(bytes: ByteArray, timeoutMs: Int) = port.write(bytes, timeoutMs)
-        override fun close() = port.close()
-    }
-
-    /** usb-serial-for-android's reader thread behind the PortOwner.Reader contract. */
-    private class UsbReader(private val port: UsbSerialPort) : PortOwner.Reader {
-        private var mgr: SerialInputOutputManager? = null
-        override fun start(listener: PortOwner.Reader.Listener) {
-            val m = SerialInputOutputManager(port, object : SerialInputOutputManager.Listener {
-                override fun onNewData(data: ByteArray) = listener.onData(data)
-                override fun onRunError(e: Exception) = listener.onError(e)
-            })
-            mgr = m
-            m.start()
-        }
-        override fun stop() {
-            mgr?.let { it.listener = null; it.stop() }
-            mgr = null
-        }
     }
 }

@@ -20,4 +20,7 @@
     <string name="cancel">Cancel</string>
     <string name="report_saved">Report saved.</string>
     <string name="report_failed">Saving the report failed: %1$s</string>
+    <string name="recording_channel">Recording</string>
+    <string name="recording_title">ZoeWeb recording (read-only)</string>
+    <string name="recording_stop">Stop</string>
 </resources>

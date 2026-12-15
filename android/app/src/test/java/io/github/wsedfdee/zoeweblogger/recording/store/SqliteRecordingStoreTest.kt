@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 
 /** Runs on Robolectric's real (native) SQLite: a JVM test, not a device test. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class SqliteRecordingStoreTest {
 
     private lateinit var ctx: Context

@@ -23,6 +23,8 @@ class PortElmLink(
     private val owner: PortOwner,
     private val clock: AcqClock,
     override val name: String = "the recording",
+    /** Called (on the reader thread) when the port's reader stops with an error, even while no one awaits. */
+    private val onLinkError: (Exception) -> Unit = {},
 ) : ElmLink, PortOwner.Holder {
 
     private val lock = Object()
@@ -51,9 +53,12 @@ class PortElmLink(
         }
     }
 
-    override fun onReaderError(e: Exception) = synchronized(lock) {
-        readerError = e
-        lock.notifyAll()
+    override fun onReaderError(e: Exception) {
+        synchronized(lock) {
+            readerError = e
+            lock.notifyAll()
+        }
+        onLinkError(e)
     }
 
     override fun send(line: String): Stamp {

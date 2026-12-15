@@ -370,16 +370,42 @@ Implemented in `recording/store/SqliteRecordingStore.kt` with plain `SQLiteOpenH
 - **HyperOS:** the owner records the battery-saver / autostart settings used in C03. No setting is changed programmatically.
 - **API 29 (minimum):** `foregroundServiceType` exists from API 29. No `POST_NOTIFICATIONS` and no type permission are needed there.
 
+### 7.1 Implementation notes (B2 step 5)
+
+- **`RecordingEngine`** runs on one engine thread. It executes the state machine's commands in order and owns the writer.
+- **Session row:**
+  - it is created when the adapter is open and initialised;
+  - a recording that never started leaves no row (4.2);
+  - its `meta_json` holds the validated plan (keys, ids, intervals), the threshold, the baud rate and the adapter label.
+- **Writer:**
+  - commits every 250 ms or every 200 rows;
+  - writes a heartbeat at least every 5 s, also while paused, so recovery ends an interrupted recording close to the real end.
+- **A failed commit:**
+  - keeps its rows pending and raises `WriteFailed`;
+  - if the final commit fails too, the row stays `recording` / `paused`, and recovery reports it as interrupted.
+- **Stop order:** the acquisition thread is stopped and joined before the final commit. An awaited response is written; an abandoned one becomes a `discarded` row, counted in the manifest and in the incomplete reasons.
+- **Incomplete reasons the writer adds** to the state machine's own:
+  - scheduler lateness over 5 s ("acquisition held up N× (S s)");
+  - discarded requests.
+- **A read-only filter refusal of a generated line** would be a bug, because valid plans cannot produce one. It is handled as a link failure: PAUSED with `transport_failure`, port closed. The user decides to stop.
+- **`RecordingService`:**
+  - calls `startForeground` at once with the `connectedDevice` type, then hands the Start to the engine;
+  - on API 34+, without USB permission, `startForeground` throws and the start is refused;
+  - battery comes from the broadcast plus a 30 s poll; free space from `StorageManager.getAllocatableBytes` every 30 s.
+- **Not wired to the UI yet.** Starting from the app, the notification-permission request and the history view come in step 6 (`ZoeWebRec` channel). Device tests C01–C09 and C11 start after step 6.
+
 ## 8. Code structure (planned, not yet written)
 
 ```
 android/app/src/main/java/io/github/wsedfdee/zoeweblogger/
   serial/PortOwner.kt              single SerialSession holder + single I/O thread (both alternatives)
   serial/SerialBridge.kt           uses PortOwner; no longer closes a port held by the service
-  recording/RecordingService.kt    FGS, notification, wake lock, battery + storage monitoring
+  recording/RecordingService.kt    FGS, notification, wake lock, battery + storage monitoring, USB open + ELM init
+  recording/RecordingEngine.kt     executes the state machine's commands; writer (flush/heartbeat/final); JVM-tested
+  recording/RecordingRuntime.kt    process-wide store + engine; recovery at process start (ZoeWebApp.onCreate)
   recording/RecordingStateMachine.kt   pure, JVM-tested (section 4)
   recording/BatteryPolicy.kt       pure, JVM-tested
-  recording/Recovery.kt            interrupted-session detection at process start
+  serial/UsbPorts.kt               finding/opening the one adapter (shared with SerialBridge)
   recording/RecorderChannel.kt     third origin-restricted listener `ZoeWebRec`: start(plan)/pause/resume(confirm)/stop/status/list/read pages/delete/migrate
   recording/store/…                SQLite store, recovery, migration table
   acq/JobPlan.kt, Scheduler.kt, ElmDriver.kt, Acquisition.kt, ElmLink.kt, PortElmLink.kt   (B only)
