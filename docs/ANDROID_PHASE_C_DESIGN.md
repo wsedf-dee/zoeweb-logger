@@ -103,19 +103,31 @@ The service runs the request loop itself. JS keeps the screens and, depending on
   - `dueAt = now + max(interval, 80) + backoff`, with backoff = `min(errors × 2000, 20000)`;
   - strictly one request at a time.
 
-  About 100 lines of Kotlin, tested against shared scheduling vectors (same idea as `readonly-filter-vectors.json`).
+  Tested against shared scheduling vectors (`test/fixtures/scheduler-vectors.json`, same idea as `readonly-filter-vectors.json`). The Node tests run them against the real JS `Poller`. The scheduler uses monotonic time, so a wall-clock change cannot shift the cadence.
 - **`acq/ElmDriver.kt`** reproduces the subset of `elm327.js` the logger uses:
   - `init()` (the same allow-listed AT sequence);
   - `requestFreeFrame()` (`atma`, then an empty line to stop);
   - `requestIsoTp()`: `atar`, `atsp6/7`, `atcp`, `atsh`, `atcra`, `atfcsh`, the request, prompt handling and CAF0 response line parsing / ISO-TP reassembly.
 
-  About 250 lines, tested against recorded ELM transcripts from the Phase B runs. Only line structure is used, never vehicle values.
+  Tested against shared ELM transcripts (`test/fixtures/elm-transcripts.json`), which the Node tests also run against `elm327.js`: both drivers must write the same lines in the same order and reach the same result. The transcripts are synthetic, written from the ELM327 line format, with made-up payload bytes and no vehicle data.
+
+  Implemented in B2 step 4. The driver differs from `elm327.js` only on the safe side:
+  - it sends only single-frame requests;
+  - it returns results as values with an outcome; only link problems throw;
+  - when the prompt arrived without a frame it does not wait a second time;
+  - a single frame shorter than its length byte is an error.
 - **Timestamps** are taken on the serial I/O thread:
   - `request_sent` (after `port.write`) and `response_end` (the `>` prompt);
   - wall clock `System.currentTimeMillis()` plus monotonic `SystemClock.elapsedRealtimeNanos()`, which keeps counting through deep sleep.
 
   This covers the "request/response timing" requirement.
-- **Scheduler lateness** is measured natively, which replaces the JS host-gap measurement during a native recording.
+- **Scheduler lateness** is measured natively, which replaces the JS host-gap measurement during a native recording. A job picked more than 5 s after its due time (the JS `gapMs`) is reported as a `scheduler_late` gap.
+- **`acq/Acquisition.kt`** is the loop of one run: adapter init, then the scheduler and driver, one job at a time. It reports every result (including `discarded` at an abandoning stop), lateness, link loss and the end of the run to a listener, which the service connects to the state machine and the store (step 5).
+- **`acq/PortElmLink.kt`** is the link from the driver to the port through a `PortOwner` lease:
+  - every line goes through `PortOwner.write` → `SerialSession.write` → `ReadOnlyFilter`;
+  - `request_sent` is stamped on the serial I/O thread right after the write;
+  - `response_end` is stamped when the chunk with the prompt arrives;
+  - a filter refusal raises an error and stops the run, because valid plans cannot produce one.
 - **While a native recording runs, the service owns the port.**
   - The JS Poller of the visible UI does not talk to the adapter.
   - Live screen values come from the service's stream, through the channel, and are decoded in JS (variant B2) or delivered decoded (B1).
@@ -370,11 +382,11 @@ android/app/src/main/java/io/github/wsedfdee/zoeweblogger/
   recording/Recovery.kt            interrupted-session detection at process start
   recording/RecorderChannel.kt     third origin-restricted listener `ZoeWebRec`: start(plan)/pause/resume(confirm)/stop/status/list/read pages/delete/migrate
   recording/store/…                SQLite store, recovery, migration table
-  acq/JobPlan.kt, acq/Scheduler.kt, acq/ElmDriver.kt   (B only)
+  acq/JobPlan.kt, Scheduler.kt, ElmDriver.kt, Acquisition.kt, ElmLink.kt, PortElmLink.kt   (B only)
 js/platform/android-recorder.js    UI facade with the LoggerController surface used by js/screens/logger.js
 js/logger/storage.js               + NativeBackend (Android only; web/standalone keep IdbBackend)
 js/logger/raw-decode.js            (B2) raw row → sample records, using fields.js
-test/fixtures/scheduler-vectors.json, elm-transcripts/…    (B) shared JS/JVM vectors
+test/fixtures/scheduler-vectors.json, elm-transcripts.json    (B) shared JS/JVM vectors
 ```
 
 `ZoeWebRec` follows the rules of the two existing channels:

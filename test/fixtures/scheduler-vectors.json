@@ -1,0 +1,247 @@
+{
+ "description": "Shared scheduling vectors for the JS Poller (js/core/poller.js, _loop/_runJob) and the native Scheduler (android acq/Scheduler.kt). Times are milliseconds. 'pick': which job runs at 'now' (null: none is due). 'complete': the job state after it finishes at 'doneAt'. Checked by test/scheduler-vectors.test.mjs and SchedulerTest.kt.",
+ "floorMs": 80,
+ "backoffStepMs": 2000,
+ "backoffMaxMs": 20000,
+ "pick": [
+  {
+   "name": "nothing due yet",
+   "now": 1000,
+   "jobs": [
+    {
+     "key": "f:654",
+     "interval": 100,
+     "dueAt": 1100
+    },
+    {
+     "key": "d:7bb.2101",
+     "interval": 1000,
+     "dueAt": 1200
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "the earliest due job wins",
+   "now": 1000,
+   "jobs": [
+    {
+     "key": "f:654",
+     "interval": 100,
+     "dueAt": 900
+    },
+    {
+     "key": "d:7bb.2101",
+     "interval": 1000,
+     "dueAt": 800
+    },
+    {
+     "key": "d:7ec.222005",
+     "interval": 1000,
+     "dueAt": 950
+    }
+   ],
+   "expect": "d:7bb.2101"
+  },
+  {
+   "name": "a tie goes to the job earlier in the plan",
+   "now": 1000,
+   "jobs": [
+    {
+     "key": "d:7ec.222005",
+     "interval": 1000,
+     "dueAt": 900
+    },
+    {
+     "key": "f:654",
+     "interval": 100,
+     "dueAt": 900
+    }
+   ],
+   "expect": "d:7ec.222005"
+  },
+  {
+   "name": "due exactly now is due",
+   "now": 1000,
+   "jobs": [
+    {
+     "key": "f:654",
+     "interval": 100,
+     "dueAt": 1000
+    }
+   ],
+   "expect": "f:654"
+  },
+  {
+   "name": "a job not yet due is skipped even if listed first",
+   "now": 1000,
+   "jobs": [
+    {
+     "key": "f:654",
+     "interval": 100,
+     "dueAt": 1001
+    },
+    {
+     "key": "d:7bb.2101",
+     "interval": 1000,
+     "dueAt": 999
+    }
+   ],
+   "expect": "d:7bb.2101"
+  },
+  {
+   "name": "all due at the start: plan order",
+   "now": 0,
+   "jobs": [
+    {
+     "key": "d:7bb.2103",
+     "interval": 5000,
+     "dueAt": 0
+    },
+    {
+     "key": "d:7bb.2101",
+     "interval": 1000,
+     "dueAt": 0
+    },
+    {
+     "key": "f:654",
+     "interval": 100,
+     "dueAt": 0
+    }
+   ],
+   "expect": "d:7bb.2103"
+  },
+  {
+   "name": "a backed-off job waits even if it is first",
+   "now": 5000,
+   "jobs": [
+    {
+     "key": "d:7bb.2101",
+     "interval": 1000,
+     "dueAt": 7080,
+     "errors": 1
+    },
+    {
+     "key": "f:654",
+     "interval": 1000,
+     "dueAt": 4900
+    }
+   ],
+   "expect": "f:654"
+  }
+ ],
+ "complete": [
+  {
+   "name": "success: interval",
+   "job": {
+    "key": "d:7bb.2101",
+    "interval": 1000,
+    "errors": 0
+   },
+   "ok": true,
+   "doneAt": 5000,
+   "expect": {
+    "dueAt": 6000,
+    "errors": 0
+   }
+  },
+  {
+   "name": "success: the 80 ms floor",
+   "job": {
+    "key": "f:654",
+    "interval": 50,
+    "errors": 0
+   },
+   "ok": true,
+   "doneAt": 5000,
+   "expect": {
+    "dueAt": 5080,
+    "errors": 0
+   }
+  },
+  {
+   "name": "success: interval 0 means the floor",
+   "job": {
+    "key": "f:654",
+    "interval": 0,
+    "errors": 0
+   },
+   "ok": true,
+   "doneAt": 5000,
+   "expect": {
+    "dueAt": 5080,
+    "errors": 0
+   }
+  },
+  {
+   "name": "first failure: 2 s backoff",
+   "job": {
+    "key": "d:7bb.2101",
+    "interval": 1000,
+    "errors": 0
+   },
+   "ok": false,
+   "doneAt": 5000,
+   "expect": {
+    "dueAt": 8000,
+    "errors": 1
+   }
+  },
+  {
+   "name": "third failure: 6 s backoff",
+   "job": {
+    "key": "d:7bb.2101",
+    "interval": 1000,
+    "errors": 2
+   },
+   "ok": false,
+   "doneAt": 5000,
+   "expect": {
+    "dueAt": 12000,
+    "errors": 3
+   }
+  },
+  {
+   "name": "tenth failure: backoff capped at 20 s",
+   "job": {
+    "key": "d:7bb.2101",
+    "interval": 1000,
+    "errors": 9
+   },
+   "ok": false,
+   "doneAt": 5000,
+   "expect": {
+    "dueAt": 26000,
+    "errors": 10
+   }
+  },
+  {
+   "name": "many failures: still capped",
+   "job": {
+    "key": "f:654",
+    "interval": 50,
+    "errors": 30
+   },
+   "ok": false,
+   "doneAt": 5000,
+   "expect": {
+    "dueAt": 25080,
+    "errors": 31
+   }
+  },
+  {
+   "name": "a success resets the errors",
+   "job": {
+    "key": "d:7bb.2101",
+    "interval": 1000,
+    "errors": 7
+   },
+   "ok": true,
+   "doneAt": 5000,
+   "expect": {
+    "dueAt": 6000,
+    "errors": 0
+   }
+  }
+ ]
+}

@@ -1,0 +1,704 @@
+{
+ "description": "Shared ELM327 transcripts for js/device/elm327.js and the native ElmDriver (android acq/ElmDriver.kt). SYNTHETIC: written by hand from the ELM327 line format; the payload bytes are made up and carry no vehicle data. Each case starts with a fresh driver; 'steps' are the lines the driver must write, in order ('' = a bare CR), with the reply chunks the adapter sends. Checked by test/elm-transcripts.test.mjs and ElmTranscriptTest.kt.",
+ "cases": [
+  {
+   "name": "init sequence (drains, reset, the AT list)",
+   "initialized": false,
+   "ops": [
+    {
+     "op": "init",
+     "expect": {
+      "outcome": "ok"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "tx": "",
+     "rx": [
+      "?\r\r>"
+     ]
+    },
+    {
+     "tx": "",
+     "rx": []
+    },
+    {
+     "tx": "atws",
+     "rx": [
+      "\r\rELM327 v1.5\r\r>"
+     ]
+    },
+    {
+     "tx": "atd",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "",
+     "rx": [
+      "\r>"
+     ]
+    },
+    {
+     "tx": "ate0",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "ats0",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "ath0",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atl0",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atal",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atcaf0",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsh77b",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsd300000",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsm1",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atsp6",
+     "rx": [
+      "OK\r\r>"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "first request addresses the ECU (11-bit), the second reuses it; multi-frame answer",
+   "ops": [
+    {
+     "op": "isotp",
+     "from": "7bb",
+     "to": "79b",
+     "ext": false,
+     "req": "2101",
+     "timeoutMs": 200,
+     "expect": {
+      "outcome": "ok",
+      "payload": "6101a1a2a3a4a5a6a7a8"
+     }
+    },
+    {
+     "op": "isotp",
+     "from": "7bb",
+     "to": "79b",
+     "ext": false,
+     "req": "2103",
+     "timeoutMs": 200,
+     "expect": {
+      "outcome": "ok",
+      "payload": "61030b0c0d"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "tx": "atsp6",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atsh79b",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atcra7bb",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsh79b",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "022101",
+     "rx": [
+      "100A6101A1A2A3A4\r",
+      "21A5A6A7A8000000\r",
+      "\r>"
+     ]
+    },
+    {
+     "tx": "022103",
+     "rx": [
+      "0561030B0C0D\r\r>"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "switching ECUs, to 29-bit and back to 11-bit",
+   "ops": [
+    {
+     "op": "isotp",
+     "from": "7ec",
+     "to": "7e4",
+     "ext": false,
+     "req": "222005",
+     "timeoutMs": 200,
+     "expect": {
+      "outcome": "ok",
+      "payload": "62200504d2"
+     }
+    },
+    {
+     "op": "isotp",
+     "from": "7bb",
+     "to": "79b",
+     "ext": false,
+     "req": "2101",
+     "timeoutMs": 200,
+     "expect": {
+      "outcome": "ok",
+      "payload": "610111223344"
+     }
+    },
+    {
+     "op": "isotp",
+     "from": "18daf1db",
+     "to": "18dadbf1",
+     "ext": true,
+     "req": "2101",
+     "timeoutMs": 200,
+     "expect": {
+      "outcome": "ok",
+      "payload": "61010102"
+     }
+    },
+    {
+     "op": "isotp",
+     "from": "7ec",
+     "to": "7e4",
+     "ext": false,
+     "req": "222005",
+     "timeoutMs": 200,
+     "expect": {
+      "outcome": "ok",
+      "payload": "62200504d3"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "tx": "atsp6",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atsh7e4",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atcra7ec",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsh7e4",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "03222005",
+     "rx": [
+      "0562200504D2\r\r>"
+     ]
+    },
+    {
+     "tx": "atsh79b",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atcra7bb",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsh79b",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "022101",
+     "rx": [
+      "06610111223344\r\r>"
+     ]
+    },
+    {
+     "tx": "atsp7",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atcp18",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atshdadbf1",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atcra18daf1db",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsh18dadbf1",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "022101",
+     "rx": [
+      "0461010102\r\r>"
+     ]
+    },
+    {
+     "tx": "atsp6",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atsh7e4",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atcra7ec",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsh7e4",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "03222005",
+     "rx": [
+      "0562200504D3\r\r>"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "free frame, then ISO-TP needs atar and new addressing",
+   "ops": [
+    {
+     "op": "free",
+     "id": "654",
+     "timeoutMs": 200,
+     "expect": {
+      "outcome": "ok",
+      "payload": "0a1b2c3d4e5f6071"
+     }
+    },
+    {
+     "op": "isotp",
+     "from": "7bb",
+     "to": "79b",
+     "ext": false,
+     "req": "2101",
+     "timeoutMs": 200,
+     "expect": {
+      "outcome": "ok",
+      "payload": "6101"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "tx": "atcra654",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atma",
+     "rx": [
+      "0A1B2C3D4E5F6071\r",
+      "0A1B2C3D4E5F6072\r"
+     ]
+    },
+    {
+     "tx": "",
+     "rx": [
+      "\r\r>"
+     ]
+    },
+    {
+     "tx": "atar",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atsp6",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atsh79b",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atcra7bb",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsh79b",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "022101",
+     "rx": [
+      "026101\r\r>"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "free frame: nothing captured",
+   "ops": [
+    {
+     "op": "free",
+     "id": "5d7",
+     "timeoutMs": 100,
+     "expect": {
+      "outcome": "no_data"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "tx": "atcra5d7",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atma",
+     "rx": []
+    },
+    {
+     "tx": "",
+     "rx": [
+      "\r>"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "negative response (NRC 0x12)",
+   "ops": [
+    {
+     "op": "isotp",
+     "from": "7bb",
+     "to": "79b",
+     "ext": false,
+     "req": "2180",
+     "timeoutMs": 200,
+     "expect": {
+      "outcome": "nrc",
+      "nrc": "12"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "tx": "atsp6",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atsh79b",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atcra7bb",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsh79b",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "022180",
+     "rx": [
+      "037F2112\r\r>"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "NO DATA",
+   "ops": [
+    {
+     "op": "isotp",
+     "from": "7ec",
+     "to": "7e4",
+     "ext": false,
+     "req": "222001",
+     "timeoutMs": 100,
+     "expect": {
+      "outcome": "no_data"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "tx": "atsp6",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atsh7e4",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atcra7ec",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsh7e4",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "03222001",
+     "rx": [
+      "NO DATA\r\r>"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "CAN ERROR",
+   "ops": [
+    {
+     "op": "isotp",
+     "from": "7ec",
+     "to": "7e4",
+     "ext": false,
+     "req": "222001",
+     "timeoutMs": 100,
+     "expect": {
+      "outcome": "error"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "tx": "atsp6",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atsh7e4",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atcra7ec",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsh7e4",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "03222001",
+     "rx": [
+      "CAN ERROR\r\r>"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no answer at all",
+   "ops": [
+    {
+     "op": "isotp",
+     "from": "7ec",
+     "to": "7e4",
+     "ext": false,
+     "req": "222001",
+     "timeoutMs": 100,
+     "expect": {
+      "outcome": "timeout"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "tx": "atsp6",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atsh7e4",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atcra7ec",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsh7e4",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "03222001",
+     "rx": []
+    }
+   ]
+  },
+  {
+   "name": "multi-frame answer missing its consecutive frame",
+   "ops": [
+    {
+     "op": "isotp",
+     "from": "7bb",
+     "to": "79b",
+     "ext": false,
+     "req": "2101",
+     "timeoutMs": 200,
+     "expect": {
+      "outcome": "error"
+     }
+    }
+   ],
+   "steps": [
+    {
+     "tx": "atsp6",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atsh79b",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atcra7bb",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "atfcsh79b",
+     "rx": [
+      "OK\r\r>"
+     ]
+    },
+    {
+     "tx": "022101",
+     "rx": [
+      "100A6101A1A2A3A4\r\r>"
+     ]
+    }
+   ]
+  }
+ ]
+}

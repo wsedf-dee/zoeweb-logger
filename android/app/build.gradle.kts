@@ -60,6 +60,10 @@ android {
             val vectors = rootProject.file("../test/fixtures/readonly-filter-vectors.json")
             test.inputs.file(vectors)
             test.systemProperty("zoeweb.readonlyVectors", vectors.absolutePath)
+            // shared scheduling vectors and ELM transcripts (test/scheduler-vectors.test.mjs, test/elm-transcripts.test.mjs)
+            val fixtures = rootProject.file("../test/fixtures")
+            test.inputs.dir(fixtures)
+            test.systemProperty("zoeweb.fixtures", fixtures.absolutePath)
         }
     }
 }
