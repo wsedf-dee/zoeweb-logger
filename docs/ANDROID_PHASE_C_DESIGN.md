@@ -409,7 +409,7 @@ Implemented in `recording/store/SqliteRecordingStore.kt` with plain `SQLiteOpenH
   - phone-battery threshold setting in the screen: Off or 6–50 %, default 15 %.
 - **`js/logger/raw-decode.js`:** raw row → the records `LoggerSession` makes, through `Field.decodeFromBinaryString` on a private copy of each field (the screens' fields are not touched). Equivalence is tested against the live `LoggerSession` for all three profiles and every outcome. Differences, all additive: time basis `response` (native response end) for decoded values, `job_end` (also the response end) for null records; `request_sent_ms` / `response_end_ms` CSV columns appended (native recordings only); an `unavailable` record has `raw` null instead of a previous response's raw value; a `discarded` row gives no record and counts in `dataLoss.discardedJobs`. Native events keep their type and detail; `host_mono_ms` is relative to the session row's creation (`meta.startedAtMono`), so the first events can be slightly negative.
 - **Manifest (formatVersion 3)** for native recordings: every formatVersion 2 field, plus `acq: "native"`, the native timing notes and a `native` block (adapter, baud, battery threshold, jobs, responses, link losses, scheduler lateness, service restarts). The web/standalone app's exports are unchanged.
-- **Deferred to step 7 (deviation from 5.1, for review):** Demo recordings on Android still use the web logger and IndexedDB in this build. Moving them to the native store needs the same "JS samples into SQLite" write path as the migration, so both come together in step 7. The history lists native and IndexedDB recordings side by side until then.
+- **Deferred to step 7 (deviation from 5.1, approved by the owner on 2026-12-15):** Demo recordings on Android still use the web logger and IndexedDB in this build. Moving them to the native store needs the same "JS samples into SQLite" write path as the migration, so both come together in step 7. The history lists native and IndexedDB recordings side by side until then.
 
 ## 8. Code structure (planned, not yet written)
 
@@ -447,6 +447,7 @@ test/fixtures/scheduler-vectors.json, elm-transcripts.json    (B) shared JS/JVM 
 5. **Long pause after link loss:** no automatic stop. The recording stays PAUSED until the user confirms resume or stops it, as today. Battery and storage stops still apply while paused.
 6. **Migrated IndexedDB copies:** kept, read-only, until a later, separately reviewed "free old storage" step.
 7. **Storage limits:** 200 MB free space to start, 50 MB reserve while recording.
+8. **Demo recordings on Android (2026-12-15):** they move to the native store in step 7, together with the IndexedDB migration (same write path). Until then the step 6 build keeps them in IndexedDB (section 7.2).
 
 ## 10. Test mapping
 
