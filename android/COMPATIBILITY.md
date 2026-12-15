@@ -499,7 +499,7 @@ Screen-off recording is "build-complete, device validation pending" until the ow
 
 | Case | Xiaomi 14T Pro (physical) | API 29 emulator | Notes |
 |---|---|---|---|
-| C01 FGS start, notification permission | PARTIAL (0.3.1, 0.3.2; see below) | NOT TESTED | prompt, notification, start/stop PASS; denied-permission path still NOT TESTED |
+| C01 FGS start, notification permission | PASS with one gap (0.3.1–0.3.4; see below) | NOT TESTED | prompt, notification, Stop, notification tap, in-app warning with notifications off PASS; a start with notifications already off is not in the exported evidence |
 | C02 Screen-off 30 min, car | NOT TESTED | SKIP | |
 | C03 Screen-off 120 min | NOT TESTED | SKIP | record the HyperOS settings used |
 | C04 Unplug while screen off | NOT TESTED | SKIP | |
@@ -513,6 +513,17 @@ Screen-off recording is "build-complete, device validation pending" until the ow
 | C12 API 29: FGS + notification in Demo | SKIP | NOT TESTED | Demo recordings do not use the service yet (step 7) |
 
 Cloud build checks for the step 6 build (2026-12-15): Node 142/142, browser 14/14 (simulated shell, not a WebView test), standalone 1/1, Android unit tests 154/154 (JVM/Robolectric, no device), debug APK build and lint PASS (no new warnings).
+
+## Owner bench run 2026-12-15 19:58–20:01 UTC — 0.3.4-phase-c-debug (no car)
+
+Xiaomi 14T Pro (API 36), vLinker FS on OTG, car not on the bus. Evidence: 3 screenshots and 2 JSONL exports, shared in the session chat (not committed).
+
+| Check | Result | Evidence |
+|---|---|---|
+| Live connection back after a user Stop (0.3.4) | PASS | "Recording saved — 23 responses, complete." with "Disconnect" button and Connection "Connected" |
+| Recordings | PASS | 23 and 34 responses, both `complete`, `schedulerLate.count` 0 |
+| Notifications off while recording (C01, denied path) | PASS | red box "Android notifications are OFF for ZoeWeb: … can only be stopped here in the app", button "Recording…"; the recording went on. Both exports have `start_requested.notifications: true`, so notifications were turned off after the start; a start with notifications already off is not in this evidence |
+| Tap on the recording notification | PASS (by design) | opens the app, also when another app was in the foreground: the notification's tap action brings the recorder UI forward |
 
 ## Owner bench run 2026-12-15 19:47–19:49 UTC — 0.3.3-phase-c-debug (no car)
 
