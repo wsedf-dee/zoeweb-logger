@@ -234,6 +234,7 @@ class RecordingEngineTest {
         assertEquals(Status.COMPLETE, engine.snapshot.storedStatus)
         val manifest = JSONObject(s.manifestJson!!)
         assertEquals(4, manifest.getInt("responses"))
+        assertEquals("Recording stopped — saved", platform.ended)
         // a second stop changes nothing
         engine.stop(); loop.runFor(10)
         assertEquals(1, platform.calls.count { it == "end" })
@@ -366,6 +367,8 @@ class RecordingEngineTest {
         assertTrue(s.incompleteReasons.any { it.contains("held up 1×") })
         assertTrue(sqlite.readEvents(id).any { it.type == "scheduler_late" && it.detailJson.contains("\"lateMs\":7000") })
         assertEquals(1, engine.snapshot.lateGaps)
+        // the notification of a user stop says the recording is incomplete
+        assertEquals("Recording stopped — saved, incomplete", platform.ended)
     }
 
     @Test fun concurrentStopUnplugAndCriticalBatteryGiveOneFinalState() {

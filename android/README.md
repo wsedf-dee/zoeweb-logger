@@ -113,7 +113,7 @@ WebView version are shown in the USB report (step T15).
 
 Useful logs: `adb logcat -s ExportChannel chromium` while testing exports.
 
-## Phase C device test steps (C01–C12), from 0.3.1-phase-c
+## Phase C device test steps (C01–C12), from 0.3.1-phase-c (use 0.3.2 or later)
 
 From 0.3.1 a recording started while connected through the USB adapter runs in the
 app's recording service (notification "ZoeWeb recording"), keeps going with the screen

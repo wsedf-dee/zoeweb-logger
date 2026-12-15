@@ -98,6 +98,22 @@ class AcquisitionTest {
         assertTrue(rec.exchanges[2].third > 5_000)
     }
 
+    @Test fun aBusyAdapterIsAnOverrunNotAGap() {
+        // more work than the link can serve: 6 jobs every 1 s, each exchange takes 1.5 s
+        // (like free frames timing out on the bench). Requests run all the time: no gap.
+        val clock = FakeClock()
+        val link = RuleLink(clock, replyDelayMs = 1_500)
+        val rec = Rec()
+        val jobs = (1..6).map { diag("7ec", "22200$it", "7e4", 1000) }.toTypedArray()
+        val acq = Acquisition(plan(*jobs), ElmDriver(link, clock), clock, rec, cancel = { link.cancelled = true })
+        val t0 = clock.monoMs()
+        rec.onEach = { _, _ -> if (clock.monoMs() - t0 >= 60_000) acq.stop(false) }
+        acq.run()
+        assertTrue(rec.late.isEmpty())
+        assertEquals(0L, acq.stats.lateGaps)
+        assertTrue("${acq.stats.maxLateMs}", acq.stats.maxLateMs > 5_000)
+    }
+
     @Test fun stopWithAbandonDiscardsTheRequestInFlight() {
         val (acq, link, rec) = setup(plan(diag("7bb", "2101", "79b", 100)), until = Long.MAX_VALUE)
         var n = 0

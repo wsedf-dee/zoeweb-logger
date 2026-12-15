@@ -191,6 +191,7 @@ class RecordingEngine(
         var lateGaps = 0
         var lateTotalMs = 0L
         var lateMaxMs = 0L
+        var overrunMaxMs = 0L   // largest wait for a busy adapter (not a gap)
     }
 
     private fun isCurrent(r: Run) = run === r
@@ -252,7 +253,7 @@ class RecordingEngine(
                 Command.AcquireWakeLock -> { platform?.wakeLock(true); r.lastWakeRenewMono = clock.monoMs() }
                 Command.ReleaseWakeLock -> platform?.wakeLock(false)
                 is Command.Notify -> { r.lastNotifyText = c.text; notifyNow(r) }
-                is Command.EndForeground -> platform?.endForeground(c.finalText)
+                is Command.EndForeground -> platform?.endForeground(finalText(r, c.finalText))
                 is Command.Event -> addEvent(r, c.type, c.detail)
                 is Command.Warn -> { r.warnings += c.text; listeners.forEach { it.onWarning(c.kind, c.text) } }
                 is Command.Refuse -> {
@@ -358,6 +359,7 @@ class RecordingEngine(
                 row = exchange.toRawRow(++r.rawSeq, job.key)
                 r.pendingRaw += row
                 r.responses++
+                r.overrunMaxMs = maxOf(r.overrunMaxMs, lateMs)
                 if (exchange.outcome == Outcome.DISCARDED) r.discarded++
                 flushNow = r.pendingRaw.size + r.pendingEvents.size >= FLUSH_ROWS
             }
@@ -426,6 +428,10 @@ class RecordingEngine(
         }
     }
 
+    /** The stop text of the state machine, plus "incomplete" when the stored status says so (e.g. a user stop after a gap). */
+    private fun finalText(r: Run, text: String): String =
+        if (r.storedStatus != null && r.storedStatus != Status.COMPLETE && !text.contains("incomplete")) "$text, incomplete" else text
+
     private fun flushFinal(r: Run, c: Command.FlushFinal) {
         if (!r.sessionCreated) { r.finalWritten = true; return }
         val b = takePending(r)
@@ -442,6 +448,7 @@ class RecordingEngine(
             .put("adapter", r.adapter ?: JSONObject.NULL)
             .put("linkLosses", r.machine.linkLossCount)
             .put("schedulerLate", JSONObject().put("count", late).put("totalMs", lateMs).put("maxMs", lateMax))
+            .put("scheduleOverrunMaxMs", synchronized(r.lock) { r.overrunMaxMs })
             .put("discardedJobs", discarded)
             .put("responses", r.responses)
         try {

@@ -499,7 +499,7 @@ Screen-off recording is "build-complete, device validation pending" until the ow
 
 | Case | Xiaomi 14T Pro (physical) | API 29 emulator | Notes |
 |---|---|---|---|
-| C01 FGS start, notification permission | NOT TESTED | NOT TESTED | |
+| C01 FGS start, notification permission | PARTIAL on 0.3.1 (see below); retest on 0.3.2 | NOT TESTED | permission prompt + notification PASS; final text and bench INCOMPLETE fixed in 0.3.2 |
 | C02 Screen-off 30 min, car | NOT TESTED | SKIP | |
 | C03 Screen-off 120 min | NOT TESTED | SKIP | record the HyperOS settings used |
 | C04 Unplug while screen off | NOT TESTED | SKIP | |
@@ -513,6 +513,21 @@ Screen-off recording is "build-complete, device validation pending" until the ow
 | C12 API 29: FGS + notification in Demo | SKIP | NOT TESTED | Demo recordings do not use the service yet (step 7) |
 
 Cloud build checks for the step 6 build (2026-12-15): Node 142/142, browser 14/14 (simulated shell, not a WebView test), standalone 1/1, Android unit tests 154/154 (JVM/Robolectric, no device), debug APK build and lint PASS (no new warnings).
+
+## Owner C01 run 2026-12-15 17:25–17:29 UTC — 0.3.1-phase-c-debug, bench (no car)
+
+Xiaomi 14T Pro (API 36), vLinker FS on OTG, car not on the bus (free frames: "no frame captured", ISO-TP: `CAN ERROR`). Evidence: 6 screenshots and 3 JSONL exports, shared in the session chat (not committed).
+
+| Check | Result | Evidence |
+|---|---|---|
+| Notification permission prompt at the first Start (API 33+) | PASS | system dialog "Engedélyezi a(z) ZoeWeb Logger számára…" |
+| Persistent notification while recording | PASS | "ZoeWeb recording (read-only)" / "Recording · 0 min · 0 responses" |
+| UI while recording / after stop | PASS | "Recording in the background service…", then "Recording ended (user). Press Connect for live values." and "Recording saved — 23 responses, incomplete." |
+| Export of a native recording | PASS | 3 JSONL files: `formatVersion` 3, `acq` native, `source` vehicle, `request_sent_ms`/`response_end_ms`, events in order |
+| Final notification text | **FAIL (0.3.1)** | "Recording stopped — saved" for a session stored INCOMPLETE. Fixed in 0.3.2: a user stop of an incomplete recording ends with "Recording stopped — saved, incomplete" |
+| Status of short bench recordings | **FAIL (0.3.1)** | 2 of 3 sessions INCOMPLETE "acquisition held up 9× (62 s)" / "11× (72 s)" in 10–18 s recordings. Cause: lateness was counted while the adapter was busy (each free-frame capture timed out after 1.2 s on the bench, so 15 jobs could not keep their 1 s intervals). That is an overrun, not a gap. Fixed in 0.3.2: only time in which the loop did not run counts as a gap; the overrun is kept as `scheduleOverrunMaxMs` in the manifest |
+| Start after the notification prompt | **FAIL (0.3.1), cause under review** | "the app left the foreground before the recording started" at 17:29. In 0.3.1 the check needed a resumed Activity, but the permission result is delivered at ON_START, before ON_RESUME. 0.3.2 checks for a visible Activity (the FGS start rule) |
+| Permission denied: in-app warning | NOT TESTED | |
 
 ## Owner regression run 2026-12-15 05:03–05:08 UTC — 0.3.0-phase-c (`a84bdf5-android`), PortOwner
 

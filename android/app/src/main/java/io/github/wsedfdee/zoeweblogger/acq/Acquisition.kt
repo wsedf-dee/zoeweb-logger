@@ -12,9 +12,17 @@ import io.github.wsedfdee.zoeweblogger.recording.store.Outcome
  * reported as [Outcome.DISCARDED] and nothing more is sent.
  *
  * Scheduler lateness (how long after its due time a job was picked) is measured
- * here, with the monotonic clock. A lateness above [lateGapMs] is reported as a
- * `scheduler_late` gap: no data was acquired in that time. This replaces the JS
- * `host_gap` measurement for native recordings (same 5 s default).
+ * here, with the monotonic clock. Only the part of it in which the loop was NOT
+ * busy with an exchange counts as a stall: `pickedAt - max(dueAt, end of the
+ * previous exchange)`. A stall above [lateGapMs] is reported as a
+ * `scheduler_late` gap: the loop did not run, so no data was acquired in that
+ * time (CPU suspended, thread starved). This replaces the JS `host_gap`
+ * measurement for native recordings (same 5 s default).
+ *
+ * A job that waits because the adapter was busy with other requests (more jobs
+ * than the link can serve in their intervals, e.g. free frames timing out on the
+ * bench) is not a gap: requests ran all the time. That overrun is kept in
+ * [Stats.maxLateMs] only.
  */
 class Acquisition(
     private val plan: JobPlan,
@@ -29,7 +37,7 @@ class Acquisition(
         fun onReady()
         /** One job finished (any outcome, including DISCARDED at a stop). */
         fun onExchange(job: Job, exchange: Exchange, lateMs: Long)
-        /** A job was picked more than lateGapMs after it was due. */
+        /** The loop stood still for more than lateGapMs while [job] was due; the gap is pickedAtMono - lateMs .. pickedAtMono. */
         fun onSchedulerLate(job: Job, dueAtMono: Long, pickedAtMono: Long, lateMs: Long)
         /** Init failed: the adapter did not answer as expected. */
         fun onInitFailed(e: Exception)
@@ -68,6 +76,7 @@ class Acquisition(
         listener.onReady()
 
         val scheduler = Scheduler(plan.jobs, clock.monoMs())
+        var lastEnd = clock.monoMs()   // end of the last exchange (init counts)
         while (!stopping) {
             val now = clock.monoMs()
             val slot = scheduler.pick(now)
@@ -76,10 +85,11 @@ class Acquisition(
                 continue
             }
             val late = now - slot.dueAt
+            val stall = now - maxOf(slot.dueAt, lastEnd)
             stats = stats.copy(picks = stats.picks + 1, maxLateMs = maxOf(stats.maxLateMs, late))
-            if (late > lateGapMs) {
+            if (stall > lateGapMs) {
                 stats = stats.copy(lateGaps = stats.lateGaps + 1)
-                listener.onSchedulerLate(slot.job, slot.dueAt, now, late)
+                listener.onSchedulerLate(slot.job, slot.dueAt, now, stall)
             }
             val ex = try {
                 val t = slot.job.target
@@ -93,7 +103,8 @@ class Acquisition(
             }
             listener.onExchange(slot.job, ex, late)
             if (ex.outcome == Outcome.DISCARDED) break
-            scheduler.completed(slot, ex.outcome == Outcome.OK, clock.monoMs())
+            lastEnd = clock.monoMs()
+            scheduler.completed(slot, ex.outcome == Outcome.OK, lastEnd)
         }
         listener.onStopped()
     }

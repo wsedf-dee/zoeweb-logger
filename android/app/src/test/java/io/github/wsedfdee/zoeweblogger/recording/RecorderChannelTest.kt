@@ -49,11 +49,11 @@ class RecorderChannelTest {
         var permitted = true
         var holder: String? = null
         var asked = 0
+        var hiddenByPrompt = false
         val started = mutableListOf<Message.Start>()
-        override fun isForeground() = foreground
         override fun isVisible() = foreground
         override fun notificationsAllowed() = notifications
-        override fun requestNotificationPermission(done: () -> Unit) { asked++; done() }
+        override fun requestNotificationPermission(done: () -> Unit) { asked++; if (hiddenByPrompt) foreground = false; done() }
         override fun adapterState() = RecorderChannel.AdapterState(attached, permitted)
         override fun portHolder() = holder
         override fun startService(m: Message.Start) { started += m }
@@ -89,6 +89,13 @@ class RecorderChannelTest {
     }
 
     private fun start() = Message.Start("s1", "{}", 15, 115200, emptyMap())
+
+    @Test fun appHiddenDuringTheNotificationPromptStartsNothing() {
+        host.hiddenByPrompt = true
+        val r = send(start())
+        assertEquals("NOT_FOREGROUND", r.getString("code"))
+        assertTrue(host.started.isEmpty())
+    }
 
     @Test fun startOnlyFromTheForegroundWithAFreeAttachedPermittedAdapter() {
         host.foreground = false

@@ -40,9 +40,11 @@ class RecorderChannel(
 ) {
     /** What the channel needs from the Activity and the system. */
     interface Host {
-        /** The Activity is in the foreground (resumed): a user action may start the service. */
-        fun isForeground(): Boolean
-        /** The UI is on screen: live rows are worth posting. */
+        /**
+         * The Activity is visible (started). A visible activity is what the FGS start rules
+         * require, and it is also when live rows are worth posting. Not "resumed": the
+         * notification permission result is delivered at ON_START, before ON_RESUME.
+         */
         fun isVisible(): Boolean
         fun notificationsAllowed(): Boolean
         /** API 33+: ask for POST_NOTIFICATIONS if not granted; [done] runs on the main thread either way. */
@@ -147,7 +149,7 @@ class RecorderChannel(
 
     private fun start(m: Message.Start, send: (String) -> Unit) {
         // FGS start rules: only from a user action while the app is in the foreground
-        if (!host.isForeground()) return send(RecorderProtocol.fail(m.id, "NOT_FOREGROUND", "a recording can only be started from the visible app"))
+        if (!host.isVisible()) return send(RecorderProtocol.fail(m.id, "NOT_FOREGROUND", "a recording can only be started from the visible app"))
         val st = engine.snapshot.state
         if (st != "IDLE" && st != "FINAL") return send(RecorderProtocol.fail(m.id, "NOT_IDLE", "a recording is already active"))
         host.portHolder()?.let {
@@ -159,7 +161,7 @@ class RecorderChannel(
         // ask for the notification permission once per Start where it is missing; a denial
         // does not block the recording (owner decision 4): the UI keeps a warning instead
         host.requestNotificationPermission {
-            if (!host.isForeground()) return@requestNotificationPermission send(
+            if (!host.isVisible()) return@requestNotificationPermission send(
                 RecorderProtocol.fail(m.id, "NOT_FOREGROUND", "the app left the foreground before the recording started"))
             try {
                 host.startService(m)

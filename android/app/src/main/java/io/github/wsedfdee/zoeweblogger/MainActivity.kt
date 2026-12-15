@@ -137,7 +137,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val recorderHost = object : RecorderChannel.Host {
-        override fun isForeground() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         override fun isVisible() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         override fun notificationsAllowed() = NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()
 

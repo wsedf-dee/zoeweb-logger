@@ -184,6 +184,8 @@ export function nativeStoredMeta(row, resolved) {
       responses: row.committed?.raw ?? 0,
       linkLosses: m.linkLosses ?? null,
       schedulerLate: late,
+      // longest wait of a request for the busy adapter (more requests than the link can serve); not a gap
+      scheduleOverrunMaxMs: m.scheduleOverrunMaxMs ?? null,
       serviceRestarts,
     },
   };
