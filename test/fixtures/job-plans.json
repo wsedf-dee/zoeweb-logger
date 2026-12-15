@@ -1,0 +1,489 @@
+{
+  "description": "Job plans js/logger/raw-decode.js buildJobPlan() makes for the shipped logger profiles (ZOE database, default intervals). Checked by test/raw-decode.test.mjs (Node) and JobPlanTest.kt (JVM, JobPlan.parse must accept every plan). Regenerate when profiles or the database change.",
+  "plans": {
+    "driving": {
+      "planVersion": 1,
+      "profileId": "driving",
+      "car": "ZOE",
+      "appVersion": "fixture",
+      "jobs": [
+        {
+          "key": "f:5d7",
+          "type": "free",
+          "frameIdHex": "5d7",
+          "intervalMs": 1000
+        },
+        {
+          "key": "f:186",
+          "type": "free",
+          "frameIdHex": "186",
+          "intervalMs": 1000
+        },
+        {
+          "key": "f:1f8",
+          "type": "free",
+          "frameIdHex": "1f8",
+          "intervalMs": 1000
+        },
+        {
+          "key": "d:7ec.223203",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "223203",
+          "responseId": "623203",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 1000
+        },
+        {
+          "key": "d:7ec.223204",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "223204",
+          "responseId": "623204",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 1000
+        },
+        {
+          "key": "f:42e",
+          "type": "free",
+          "frameIdHex": "42e",
+          "intervalMs": 10000
+        },
+        {
+          "key": "f:654",
+          "type": "free",
+          "frameIdHex": "654",
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:7ec.222005",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "222005",
+          "responseId": "622005",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:7bb.2103",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2103",
+          "responseId": "6103",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:7ec.222006",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "222006",
+          "responseId": "622006",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 30000
+        },
+        {
+          "key": "d:7ec.2233de",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "2233de",
+          "responseId": "6233de",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 30000
+        },
+        {
+          "key": "d:7ec.2233dd",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "2233dd",
+          "responseId": "6233dd",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 30000
+        },
+        {
+          "key": "f:656",
+          "type": "free",
+          "frameIdHex": "656",
+          "intervalMs": 30000
+        },
+        {
+          "key": "d:7bb.2104",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2104",
+          "responseId": "6104",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 30000
+        },
+        {
+          "key": "d:7ec.223206",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "223206",
+          "responseId": "623206",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 300000
+        }
+      ]
+    },
+    "charging": {
+      "planVersion": 1,
+      "profileId": "charging",
+      "car": "ZOE",
+      "appVersion": "fixture",
+      "jobs": [
+        {
+          "key": "d:7ec.223203",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "223203",
+          "responseId": "623203",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 2000
+        },
+        {
+          "key": "d:7ec.223204",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "223204",
+          "responseId": "623204",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 2000
+        },
+        {
+          "key": "f:42e",
+          "type": "free",
+          "frameIdHex": "42e",
+          "intervalMs": 2000
+        },
+        {
+          "key": "d:7bb.2103",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2103",
+          "responseId": "6103",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:7bb.2101",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2101",
+          "responseId": "6101",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "f:427",
+          "type": "free",
+          "frameIdHex": "427",
+          "intervalMs": 10000
+        },
+        {
+          "key": "f:654",
+          "type": "free",
+          "frameIdHex": "654",
+          "intervalMs": 10000
+        },
+        {
+          "key": "f:65b",
+          "type": "free",
+          "frameIdHex": "65b",
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:793.225063",
+          "type": "diag",
+          "frameIdHex": "793",
+          "requestId": "225063",
+          "responseId": "625063",
+          "toIdHex": "792",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:793.225017",
+          "type": "diag",
+          "frameIdHex": "793",
+          "requestId": "225017",
+          "responseId": "625017",
+          "toIdHex": "792",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:793.225026",
+          "type": "diag",
+          "frameIdHex": "793",
+          "requestId": "225026",
+          "responseId": "625026",
+          "toIdHex": "792",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:793.222001",
+          "type": "diag",
+          "frameIdHex": "793",
+          "requestId": "222001",
+          "responseId": "622001",
+          "toIdHex": "792",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:793.22503a",
+          "type": "diag",
+          "frameIdHex": "793",
+          "requestId": "22503a",
+          "responseId": "62503a",
+          "toIdHex": "792",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:793.22503b",
+          "type": "diag",
+          "frameIdHex": "793",
+          "requestId": "22503b",
+          "responseId": "62503b",
+          "toIdHex": "792",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:793.22504a",
+          "type": "diag",
+          "frameIdHex": "793",
+          "requestId": "22504a",
+          "responseId": "62504a",
+          "toIdHex": "792",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:7ec.222005",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "222005",
+          "responseId": "622005",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:7ec.223024",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "223024",
+          "responseId": "623024",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:7ec.223025",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "223025",
+          "responseId": "623025",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:7bb.2104",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2104",
+          "responseId": "6104",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 30000
+        },
+        {
+          "key": "d:7ec.223206",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "223206",
+          "responseId": "623206",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 300000
+        },
+        {
+          "key": "d:7bb.2161",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2161",
+          "responseId": "6161",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 300000
+        },
+        {
+          "key": "d:7bb.2166",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2166",
+          "responseId": "6166",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 300000
+        },
+        {
+          "key": "d:793.225062",
+          "type": "diag",
+          "frameIdHex": "793",
+          "requestId": "225062",
+          "responseId": "625062",
+          "toIdHex": "792",
+          "isExtended": false,
+          "intervalMs": 300000
+        },
+        {
+          "key": "d:7ec.222006",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "222006",
+          "responseId": "622006",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 300000
+        }
+      ]
+    },
+    "battery": {
+      "planVersion": 1,
+      "profileId": "battery",
+      "car": "ZOE",
+      "appVersion": "fixture",
+      "jobs": [
+        {
+          "key": "d:7ec.223203",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "223203",
+          "responseId": "623203",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:7ec.223204",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "223204",
+          "responseId": "623204",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:7bb.2103",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2103",
+          "responseId": "6103",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:7bb.2101",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2101",
+          "responseId": "6101",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 10000
+        },
+        {
+          "key": "d:7bb.2141",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2141",
+          "responseId": "6141",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 30000
+        },
+        {
+          "key": "d:7bb.2142",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2142",
+          "responseId": "6142",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 30000
+        },
+        {
+          "key": "d:7bb.2104",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2104",
+          "responseId": "6104",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 30000
+        },
+        {
+          "key": "d:7bb.2107",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2107",
+          "responseId": "6107",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 30000
+        },
+        {
+          "key": "d:7ec.223206",
+          "type": "diag",
+          "frameIdHex": "7ec",
+          "requestId": "223206",
+          "responseId": "623206",
+          "toIdHex": "7e4",
+          "isExtended": false,
+          "intervalMs": 300000
+        },
+        {
+          "key": "d:7bb.2161",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2161",
+          "responseId": "6161",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 300000
+        },
+        {
+          "key": "d:7bb.2166",
+          "type": "diag",
+          "frameIdHex": "7bb",
+          "requestId": "2166",
+          "responseId": "6166",
+          "toIdHex": "79b",
+          "isExtended": false,
+          "intervalMs": 300000
+        }
+      ]
+    }
+  }
+}

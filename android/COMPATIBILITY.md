@@ -493,6 +493,27 @@ HyperOS settings (owner screenshots, 17:35–17:37 local time, after the runs):
   - The bug is fixed in the spike source.
   - Probe A was reference only. The owner already chose B2, so a re-run is optional.
 
+## Phase C matrix (C01–C12) — 0.3.1-phase-c, step 6 build
+
+Screen-off recording is "build-complete, device validation pending" until the owner's 30 and 120 min runs (C02, C03).
+
+| Case | Xiaomi 14T Pro (physical) | API 29 emulator | Notes |
+|---|---|---|---|
+| C01 FGS start, notification permission | NOT TESTED | NOT TESTED | |
+| C02 Screen-off 30 min, car | NOT TESTED | SKIP | |
+| C03 Screen-off 120 min | NOT TESTED | SKIP | record the HyperOS settings used |
+| C04 Unplug while screen off | NOT TESTED | SKIP | |
+| C05 App swiped away | NOT TESTED | SKIP | |
+| C06 Process killed, recovery | NOT TESTED | NOT TESTED | |
+| C07 Battery user threshold (simulated) | NOT TESTED | SKIP | |
+| C08 Critical 5 % cutoff (simulated) | NOT TESTED | SKIP | |
+| C09 Concurrent Stop + unplug + low battery | NOT TESTED | SKIP | |
+| C10 IndexedDB migration | NOT TESTED | NOT TESTED | not in this build (step 7) |
+| C11 Full storage | NOT TESTED | NOT TESTED | |
+| C12 API 29: FGS + notification in Demo | SKIP | NOT TESTED | Demo recordings do not use the service yet (step 7) |
+
+Cloud build checks for the step 6 build (2026-12-15): Node 142/142, browser 14/14 (simulated shell, not a WebView test), standalone 1/1, Android unit tests 154/154 (JVM/Robolectric, no device), debug APK build and lint PASS (no new warnings).
+
 ## Owner regression run 2026-12-15 05:03–05:08 UTC — 0.3.0-phase-c (`a84bdf5-android`), PortOwner
 
 Xiaomi 14T Pro (API 36), WebView 158.0.8127.92, vLinker FS on OTG, bench (no car). Evidence: 9 screenshots and 2 redacted USB reports, shared in the session chat (not committed).

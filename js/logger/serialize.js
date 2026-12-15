@@ -19,6 +19,13 @@ export const SAMPLE_COLUMNS = Object.freeze([
   'value', 'raw', 'unit', 'quality', 'fresh', 'job', 'error',
 ]);
 
+/**
+ * Android native recordings (formatVersion 3, js/logger/raw-decode.js): the same
+ * columns plus the native request/response times, appended so readers of the
+ * older layout keep working.
+ */
+export const NATIVE_SAMPLE_COLUMNS = Object.freeze([...SAMPLE_COLUMNS, 'request_sent_ms', 'response_end_ms']);
+
 export const EVENT_COLUMNS = Object.freeze(['seq', 'host_time_iso', 'host_time_ms', 'host_mono_ms', 'source', 'type', 'detail']);
 
 /** RFC 4180 field escaping; also neutralises spreadsheet formula injection. */
@@ -32,7 +39,7 @@ export function csvField(v) {
 }
 
 export function sampleRow(s) {
-  return {
+  const row = {
     seq: s.seq,
     host_time_iso: new Date(s.t).toISOString(),
     host_time_ms: s.t,
@@ -51,6 +58,9 @@ export function sampleRow(s) {
     job: s.job,
     error: s.error ?? null,
   };
+  // native (Android B2) records only: web/standalone rows keep exactly the keys above
+  if (s.acq === 'native') { row.request_sent_ms = s.requestSentMs ?? null; row.response_end_ms = s.responseEndMs ?? null; }
+  return row;
 }
 
 export function eventRow(ev) {

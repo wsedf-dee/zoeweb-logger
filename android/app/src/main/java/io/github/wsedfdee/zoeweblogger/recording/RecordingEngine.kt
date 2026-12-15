@@ -61,6 +61,8 @@ interface RecorderListener {
     fun onState(s: RecorderSnapshot) {}
     fun onWarning(kind: String, text: String) {}
     fun onRefused(code: String, message: String) {}
+    /** A raw row was produced (acquisition thread). For the live view only; the store gets it anyway. */
+    fun onRaw(sessionId: String, row: RawRow) {}
 }
 
 /** A user's Start, with the conditions the service measured at that moment. */
@@ -73,6 +75,8 @@ data class StartRequest(
     val freeBytes: Long,
     val usbPermitted: Boolean,
     val notificationsAllowed: Boolean,
+    /** The profile's tier intervals (ms) the UI resolved the plan with; kept for decoding and the manifest. */
+    val intervals: Map<String, Long> = emptyMap(),
 )
 
 data class RecorderSnapshot(
@@ -304,6 +308,8 @@ class RecordingEngine(
             .put("baud", r.req.baud)
             .put("adapter", r.adapter ?: JSONObject.NULL)
             .put("timeBasis", "response")
+            .put("intervals", JSONObject(r.req.intervals as Map<*, *>))
+            .put("startedAtMono", clock.monoMs())
         store.createSession(NewSession(
             id = r.id, acq = Acq.NATIVE, source = SOURCE, profile = r.plan.profileId, car = r.plan.car,
             appVersion = appVersion, startedAtMs = now, metaJson = meta.toString(),
@@ -346,14 +352,17 @@ class RecordingEngine(
         override fun onReady() {}
         override fun onExchange(job: Job, exchange: Exchange, lateMs: Long) {
             var flushNow = false
+            val row: RawRow
             synchronized(r.lock) {
                 if (r.finalized) { r.droppedAfterFinal++; return }
-                r.pendingRaw += exchange.toRawRow(++r.rawSeq, job.key)
+                row = exchange.toRawRow(++r.rawSeq, job.key)
+                r.pendingRaw += row
                 r.responses++
                 if (exchange.outcome == Outcome.DISCARDED) r.discarded++
                 flushNow = r.pendingRaw.size + r.pendingEvents.size >= FLUSH_ROWS
             }
             if (flushNow) loop.post { if (isCurrent(r)) flush(r, force = false) }
+            listeners.forEach { runCatching { it.onRaw(r.id, row) } }
         }
         override fun onSchedulerLate(job: Job, dueAtMono: Long, pickedAtMono: Long, lateMs: Long) {
             synchronized(r.lock) {

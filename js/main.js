@@ -25,6 +25,7 @@ import { LoggerScreen } from './screens/logger.js';
 import { LoggerController } from './logger/controller.js';
 import { isAndroidShell, ANDROID_HIDDEN_SCREENS, ANDROID_TRANSPORTS } from './platform/android.js';
 import { AndroidUsbTransport } from './platform/android-usb.js';
+import { androidRec, RecChannel, AndroidLoggerController } from './platform/android-recorder.js';
 
 export const APP_VERSION = '2026-09-08.1';
 // set by build/build.mjs in the single-file build; identifies the exact code in logger exports
@@ -167,6 +168,10 @@ class App {
     this.logger = new LoggerController({ app: this, appVersion: APP_VERSION, build: BUILD,
       // Android WebView never grants navigator.storage.persist(): do not ask (and do not warn on every try)
       persistRequests: !isAndroidShell });
+    // Android app (Phase C): vehicle recordings run in the native recording service; Demo stays in the web logger
+    if (isAndroidShell && androidRec) {
+      this.logger = new AndroidLoggerController({ app: this, inner: this.logger, rec: new RecChannel(androidRec), appVersion: APP_VERSION });
+    }
   }
 
   async start() {

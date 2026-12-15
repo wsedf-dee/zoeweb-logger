@@ -104,4 +104,17 @@ class JobPlanTest {
         )
         assertEquals(listOf("atcra654", "atma", ""), ElmDriver.linesForFreeFrame("654"))
     }
+
+    /** The plans js/logger/raw-decode.js builds for the shipped profiles (test/fixtures/job-plans.json) all parse. */
+    @Test fun theWebAppsPlansForAllShippedProfilesParse() {
+        val plans = fixture("job-plans.json").getJSONObject("plans")
+        assertTrue(plans.length() >= 3)
+        for (id in plans.keys()) {
+            val o = plans.getJSONObject(id)
+            val p = JobPlan.parse(o.toString())
+            assertEquals(id, p.profileId)
+            assertEquals(o.getJSONArray("jobs").length(), p.jobs.size)
+            for ((i, j) in p.jobs.withIndex()) assertEquals(o.getJSONArray("jobs").getJSONObject(i).getString("key"), j.key)
+        }
+    }
 }

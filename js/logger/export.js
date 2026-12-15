@@ -9,7 +9,7 @@
  * comment line would break CSV readers, so CSV relies on the file name plus a
  * separate events file / the JSONL manifest.
  */
-import { SAMPLE_COLUMNS, EVENT_COLUMNS, sampleRow, eventRow, csvField, suggestFileName } from './serialize.js';
+import { SAMPLE_COLUMNS, NATIVE_SAMPLE_COLUMNS, EVENT_COLUMNS, sampleRow, eventRow, csvField, suggestFileName } from './serialize.js';
 import { STATUS } from './recorder.js';
 
 const PAGE = 2000;
@@ -68,11 +68,12 @@ export function storedManifest(meta) {
   };
 }
 
-export async function exportSamplesCsv(backend, id) {
-  const chunks = [SAMPLE_COLUMNS.join(',') + '\r\n'];
+/** columns: SAMPLE_COLUMNS, or NATIVE_SAMPLE_COLUMNS for an Android native recording (formatVersion 3). */
+export async function exportSamplesCsv(backend, id, columns = SAMPLE_COLUMNS) {
+  const chunks = [columns.join(',') + '\r\n'];
   let rows = 0;
   for await (const page of pages((i, o) => backend.readSamples(i, o), id)) {
-    chunks.push(page.map(s => { const r = sampleRow(s); return SAMPLE_COLUMNS.map(c => csvField(r[c])).join(','); }).join('\r\n') + '\r\n');
+    chunks.push(page.map(s => { const r = sampleRow(s); return columns.map(c => csvField(r[c])).join(','); }).join('\r\n') + '\r\n');
     rows += page.length;
   }
   return { chunks, rows };
@@ -115,7 +116,8 @@ export async function exportJsonl(backend, id) {
 export async function exportStored(backend, id, kind) {
   const meta = await backend.getSession(id);
   if (!meta) throw new Error(`no stored recording ${id}`);
-  if (kind === 'csv') return { ...(await exportSamplesCsv(backend, id)), fileName: exportFileName(meta, 'csv'), mime: 'text/csv' };
+  const columns = meta.acq === 'native' ? NATIVE_SAMPLE_COLUMNS : SAMPLE_COLUMNS;
+  if (kind === 'csv') return { ...(await exportSamplesCsv(backend, id, columns)), fileName: exportFileName(meta, 'csv'), mime: 'text/csv' };
   if (kind === 'events.csv') return { ...(await exportEventsCsv(backend, id)), fileName: exportFileName(meta, 'events.csv'), mime: 'text/csv' };
   if (kind === 'jsonl') return { ...(await exportJsonl(backend, id)), fileName: exportFileName(meta, 'jsonl'), mime: 'application/x-ndjson' };
   throw new RangeError(`unknown export kind ${kind}`);

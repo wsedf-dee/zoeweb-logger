@@ -85,11 +85,56 @@ function installFakeUsb() {
   };
 }
 
+/**
+ * Fake native side of the recorder channel (mirrors RecorderChannel.kt): an engine that
+ * goes STARTING → RUNNING on rec.start and FINAL on rec.stop, and a one-row store.
+ * Not the real service: no USB, no SQLite.
+ */
+function installFakeRec() {
+  const listeners = new Set();
+  const emit = m => setTimeout(() => { for (const l of listeners) l({ data: JSON.stringify({ v: 1, ...m }) }); }, 0);
+  const SID = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  window.__recSent = [];
+  let state = { state: 'IDLE', sessionId: null, adapterAttached: true, adapterPermitted: true, notificationsAllowed: false, recovered: [] };
+  const sessions = [];
+  const setState = s => { state = { ...state, ...s }; emit({ type: 'rec.state', state }); };
+  window.ZoeWebRec = {
+    postMessage(str) {
+      const m = JSON.parse(str);
+      window.__recSent.push(m);
+      const reply = result => emit({ type: 'rec.reply', id: m.id, ok: true, result });
+      switch (m.type) {
+        case 'rec.status': return reply(state);
+        case 'rec.list': return reply(sessions);
+        case 'rec.get': return reply(sessions.find(x => x.id === m.sessionId) || null);
+        case 'rec.readRaw': case 'rec.readEvents': return reply([]);
+        case 'rec.start':
+          reply({ notificationsAllowed: false });
+          setTimeout(() => setState({ state: 'STARTING' }), 20);
+          setTimeout(() => setState({ state: 'RUNNING', sessionId: SID, startedAtMs: Date.now(), responses: 0, committedRaw: 0, adapter: 'USB vLinker FS' }), 60);
+          return undefined;
+        case 'rec.stop':
+          reply(null);
+          sessions.push({ id: SID, acq: 'native', source: 'vehicle', profile: m.profile || 'driving', car: 'ZOE', appVersion: 't', status: 'incomplete',
+            stopReason: 'user', startedAtMs: Date.now() - 5000, endedAtMs: Date.now(), lastHeartbeatMs: Date.now(),
+            committed: { raw: 42, samples: 0, events: 3 }, lost: { raw: 0, samples: 0, events: 0 },
+            incompleteReasons: ['1 request(s) discarded at a stop or link loss'], meta: { startedAtMono: 0 },
+            manifest: { discardedJobs: 1, schedulerLate: { count: 0, totalMs: 0, maxMs: 0 }, linkLosses: 0 } });
+          setTimeout(() => setState({ state: 'FINAL', stopReason: 'user', storedStatus: 'incomplete' }), 30);
+          return undefined;
+        default: return reply(null);
+      }
+    },
+    addEventListener(t, l) { if (t === 'message') listeners.add(l); },
+    removeEventListener(t, l) { listeners.delete(l); },
+  };
+}
+
 let browser;
 test.before(async () => { if (!skip) browser = await chromium.launch(); });
 test.after(async () => { await browser?.close(); });
 
-async function newAndroidContext({ shell = true, usb = false } = {}) {
+async function newAndroidContext({ shell = true, usb = false, rec = false } = {}) {
   const ctx = await browser.newContext();
   const requested = [];
   await ctx.route(`${ORIGIN}/**`, async route => {
@@ -103,6 +148,7 @@ async function newAndroidContext({ shell = true, usb = false } = {}) {
   });
   if (shell) await ctx.addInitScript(installFakeShell);
   if (usb) await ctx.addInitScript(installFakeUsb);
+  if (rec) await ctx.addInitScript(installFakeRec);
   return { ctx, requested };
 }
 
@@ -175,6 +221,38 @@ test('android: USB transport connects through ZoeWebUsb, sends only read-only li
   await page.evaluate(() => window.__usbEmit({ type: 'usb.closed', reason: 'detached' }));
   await page.waitForFunction(() => /USB adapter disconnected \(detached\)/.test(document.getElementById('status-text').textContent), null, { timeout: 10000 });
   assert.equal(await page.textContent('#connect-btn'), 'Connect');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('android: a USB recording starts in the native recorder with a job plan only; history shows it from the native store', { skip, timeout: 90000 }, async () => {
+  const { ctx } = await newAndroidContext({ usb: true, rec: true });
+  const { page, errors } = await open(ctx, 'logger');
+  await page.evaluate(() => { localStorage.setItem('zoe.transport', 'androidusb'); localStorage.setItem('zoe.autodetect', '0'); });
+  await page.reload();
+  await page.waitForFunction(() => /fields/.test(document.getElementById('status-text').textContent), null, { timeout: 20000 });
+  assert.ok(await page.isVisible('#lg-battery'), 'phone-battery threshold offered');
+  assert.equal(await page.inputValue('#lg-battery'), '15');
+  await page.selectOption('#lg-battery', '20');
+  await page.click('#connect-btn');
+  await page.waitForFunction(() => !document.getElementById('lg-start').disabled, null, { timeout: 30000 });
+  await page.selectOption('#lg-profile', 'driving');
+  await page.click('#lg-start');
+  await page.waitForFunction(() => /Recording/.test(document.querySelector('[data-k=state]').textContent), null, { timeout: 10000 });
+  const start = (await page.evaluate(() => window.__recSent)).find(m => m.type === 'rec.start');
+  assert.equal(start.userThreshold, 20);
+  assert.equal(start.plan.profileId, 'driving');
+  assert.deepEqual(Object.keys(start).sort(), ['baud', 'id', 'intervals', 'plan', 'type', 'userThreshold', 'v']);
+  for (const j of start.plan.jobs) assert.ok(j.type === 'free' || /^(21[0-9a-f]{2}|22[0-9a-f]{4})$/.test(j.requestId), j.key);
+  assert.equal(await page.textContent('#connect-btn'), 'Connect', 'the web link was released for the service');
+  assert.ok(await page.isVisible('#lg-notif'), 'notification-permission warning shown');
+  assert.match(await page.textContent('#lg-bg-warning'), /background service/);
+  await page.click('#lg-stop');
+  await page.waitForFunction(() => /Recording saved — 42 responses/.test(document.getElementById('lg-msg').textContent), null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector('#lg-history tr[data-status=incomplete]'), null, { timeout: 10000 });
+  const row = await page.textContent('#lg-history tr[data-status=incomplete]');
+  assert.match(row, /42 responses/);
+  assert.match(row, /INCOMPLETE · 1 discarded/);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

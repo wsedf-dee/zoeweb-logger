@@ -392,7 +392,24 @@ Implemented in `recording/store/SqliteRecordingStore.kt` with plain `SQLiteOpenH
   - calls `startForeground` at once with the `connectedDevice` type, then hands the Start to the engine;
   - on API 34+, without USB permission, `startForeground` throws and the start is refused;
   - battery comes from the broadcast plus a 30 s poll; free space from `StorageManager.getAllocatableBytes` every 30 s.
-- **Not wired to the UI yet.** Starting from the app, the notification-permission request and the history view come in step 6 (`ZoeWebRec` channel). Device tests C01–C09 and C11 start after step 6.
+- **Wired to the UI in step 6** (section 7.2). Device tests C01–C09 and C11 can start with the step 6 build.
+
+### 7.2 Implementation notes (B2 step 6: `ZoeWebRec` and the web UI)
+
+- **Channel `ZoeWebRec`** (`recording/RecorderProtocol.kt`, `RecorderChannel.kt`):
+  - `addWebMessageListener` restricted to the fixed origin; messages from other frames or origins are ignored;
+  - validated JSON, at most 80 KiB, unknown types and unknown fields refused;
+  - operations: `rec.status`, `rec.start {plan, userThreshold, baud, intervals}`, `rec.pause`, `rec.resume {confirmed}`, `rec.stop`, `rec.list`, `rec.get`, `rec.readRaw`, `rec.readEvents` (pages of at most 2000), `rec.delete` (refused for the live recording);
+  - no message carries ELM327, AT or ECU text. The plan is parsed again by `JobPlan.parse` in the engine, and every line it can produce is checked by `ReadOnlyFilter` there and at the port.
+- **Start rules** checked by the channel before the service is started: the Activity is resumed (FGS start from a user action), no other holder has the port, an adapter is attached and USB permission is granted. Then, on API 33+, `POST_NOTIFICATIONS` is requested if missing. A denial does not block the recording (owner decision 4); the UI shows a persistent warning while the recording is active.
+- **Live view:** while the app is visible the channel forwards the recording's raw rows in batches (at most every 250 ms, at most 400 rows); JS decodes them into the registry fields, so screens show the plan fields. When hidden, nothing is posted; every row is in the store.
+- **JS side** (`js/platform/android-recorder.js`):
+  - `AndroidLoggerController` gives the Data Logger screen the `LoggerController` surface. A recording started while connected through the USB adapter goes to the native recorder: JS ends its own USB connection first (the service needs the port), builds the job plan from the resolved profile (`buildJobPlan`) and waits for RUNNING. After the end, the user presses Connect for live values again;
+  - `NativeBackend` gives `export.js` the backend API over the native store. Samples are decoded from raw rows on the fly, page by page, with the car database the recording was made with (another loaded car: the list still works, export asks for the right database);
+  - phone-battery threshold setting in the screen: Off or 6–50 %, default 15 %.
+- **`js/logger/raw-decode.js`:** raw row → the records `LoggerSession` makes, through `Field.decodeFromBinaryString` on a private copy of each field (the screens' fields are not touched). Equivalence is tested against the live `LoggerSession` for all three profiles and every outcome. Differences, all additive: time basis `response` (native response end) for decoded values, `job_end` (also the response end) for null records; `request_sent_ms` / `response_end_ms` CSV columns appended (native recordings only); an `unavailable` record has `raw` null instead of a previous response's raw value; a `discarded` row gives no record and counts in `dataLoss.discardedJobs`. Native events keep their type and detail; `host_mono_ms` is relative to the session row's creation (`meta.startedAtMono`), so the first events can be slightly negative.
+- **Manifest (formatVersion 3)** for native recordings: every formatVersion 2 field, plus `acq: "native"`, the native timing notes and a `native` block (adapter, baud, battery threshold, jobs, responses, link losses, scheduler lateness, service restarts). The web/standalone app's exports are unchanged.
+- **Deferred to step 7 (deviation from 5.1, for review):** Demo recordings on Android still use the web logger and IndexedDB in this build. Moving them to the native store needs the same "JS samples into SQLite" write path as the migration, so both come together in step 7. The history lists native and IndexedDB recordings side by side until then.
 
 ## 8. Code structure (planned, not yet written)
 
@@ -406,11 +423,12 @@ android/app/src/main/java/io/github/wsedfdee/zoeweblogger/
   recording/RecordingStateMachine.kt   pure, JVM-tested (section 4)
   recording/BatteryPolicy.kt       pure, JVM-tested
   serial/UsbPorts.kt               finding/opening the one adapter (shared with SerialBridge)
-  recording/RecorderChannel.kt     third origin-restricted listener `ZoeWebRec`: start(plan)/pause/resume(confirm)/stop/status/list/read pages/delete/migrate
+  recording/RecorderProtocol.kt    `ZoeWebRec` message validation (step 6)
+  recording/RecorderChannel.kt     third origin-restricted listener `ZoeWebRec`: start(plan)/pause/resume(confirm)/stop/status/list/read pages/delete (migrate: step 7)
   recording/store/…                SQLite store, recovery, migration table
   acq/JobPlan.kt, Scheduler.kt, ElmDriver.kt, Acquisition.kt, ElmLink.kt, PortElmLink.kt   (B only)
 js/platform/android-recorder.js    UI facade with the LoggerController surface used by js/screens/logger.js
-js/logger/storage.js               + NativeBackend (Android only; web/standalone keep IdbBackend)
+js/platform/android-recorder.js    NativeBackend (read side, step 6; Android only; web/standalone keep IdbBackend)
 js/logger/raw-decode.js            (B2) raw row → sample records, using fields.js
 test/fixtures/scheduler-vectors.json, elm-transcripts.json    (B) shared JS/JVM vectors
 ```

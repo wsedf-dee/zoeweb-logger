@@ -114,6 +114,7 @@ class RecordingService : Service() {
             freeBytes = freeBytes(),
             usbPermitted = permitted,
             notificationsAllowed = NotificationManagerCompat.from(this).areNotificationsEnabled(),
+            intervals = RecorderProtocol.intervalsFromJson(intent.getStringExtra(EXTRA_INTERVALS)),
         ))
     }
 
@@ -336,6 +337,7 @@ class RecordingService : Service() {
         const val EXTRA_PLAN = "plan"
         const val EXTRA_THRESHOLD = "userThreshold"
         const val EXTRA_BAUD = "baud"
+        const val EXTRA_INTERVALS = "intervals"
         const val DEFAULT_BAUD = 115200
         private const val CHANNEL = "recording"
         private const val NOTIFICATION_ID = 42
@@ -346,11 +348,12 @@ class RecordingService : Service() {
          * Start a native recording. Call ONLY from a user action while the app is in
          * the foreground (FGS start rules). [userThreshold]: 6–50, or null for Off.
          */
-        fun start(context: Context, planJson: String, userThreshold: Int?, baud: Int) {
+        fun start(context: Context, planJson: String, userThreshold: Int?, baud: Int, intervals: Map<String, Long> = emptyMap()) {
             val i = Intent(context, RecordingService::class.java).setAction(ACTION_START)
                 .putExtra(EXTRA_PLAN, planJson)
                 .putExtra(EXTRA_THRESHOLD, userThreshold ?: -1)
                 .putExtra(EXTRA_BAUD, baud)
+                .putExtra(EXTRA_INTERVALS, RecorderProtocol.intervalsToJson(intervals))
             ContextCompat.startForegroundService(context, i)
         }
     }

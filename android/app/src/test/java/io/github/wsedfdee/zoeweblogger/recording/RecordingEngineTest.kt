@@ -12,6 +12,7 @@ import io.github.wsedfdee.zoeweblogger.recording.store.Batch
 import io.github.wsedfdee.zoeweblogger.recording.store.Finalization
 import io.github.wsedfdee.zoeweblogger.recording.store.NewSession
 import io.github.wsedfdee.zoeweblogger.recording.store.Outcome
+import io.github.wsedfdee.zoeweblogger.recording.store.RawRow
 import io.github.wsedfdee.zoeweblogger.recording.store.RecordingStore
 import io.github.wsedfdee.zoeweblogger.recording.store.SessionRow
 import io.github.wsedfdee.zoeweblogger.recording.store.SqliteRecordingStore
@@ -432,6 +433,29 @@ class RecordingEngineTest {
         loop.runFor(1_000)
         assertEquals("FINAL", engine.snapshot.state)
         assertFalse(engine.snapshot.finalWriteFailed)
+    }
+
+    @Test fun liveRowsReachListenersAndTheMetaKeepsIntervalsAndTheStartMono() {
+        val live = mutableListOf<Pair<String, Long>>()
+        engine.listeners += object : RecorderListener {
+            override fun onRaw(sessionId: String, row: RawRow) { live += sessionId to row.seq }
+        }
+        clock.advance(1234)
+        engine.start(request().copy(intervals = mapOf("fast" to 1000L, "cells" to 30000L)))
+        loop.runFor(10)
+        val id = engine.snapshot.sessionId!!
+        push(3)
+        assertEquals(listOf(id to 1L, id to 2L, id to 3L), live)
+        val meta = JSONObject(sqlite.getSession(id)!!.metaJson)
+        assertEquals(30000, meta.getJSONObject("intervals").getInt("cells"))
+        assertTrue(meta.getLong("startedAtMono") >= 1234)
+        assertEquals("response", meta.getString("timeBasis"))
+        // a listener that throws does not break acquisition or storage
+        engine.listeners.add(0, object : RecorderListener { override fun onRaw(sessionId: String, row: RawRow) = error("boom") })
+        push(2)
+        loop.runFor(300)
+        assertEquals(5, sqlite.readRaw(id).size)
+        assertEquals(5, live.size)
     }
 
     private companion object { const val DB = "engine-test.db" }
