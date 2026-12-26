@@ -514,7 +514,7 @@ Screen-off recording is "build-complete, device validation pending" until the ow
 
 Cloud build checks for the step 6 build (2026-12-15): Node 142/142, browser 14/14 (simulated shell, not a WebView test), standalone 1/1, Android unit tests 154/154 (JVM/Robolectric, no device), debug APK build and lint PASS (no new warnings).
 
-## Owner report (received 2026-12-26) — Motorola moto g14, 0.3.4-phase-c-debug: USB open FAIL
+## Owner report 2026-12-25 — Motorola moto g14, 0.3.4-phase-c-debug: USB open intermittent
 
 Second phone, **not a target device, UNVERIFIED**: Motorola moto g14 (physical), Android 14 (API 34), WebView 159.0.8154.107, app 0.3.4-phase-c-debug, the same vLinker FS (VID:PID `0x0403:0x6015`, `FtdiSerialDriver`). Evidence: 7 screenshots and 2 redacted USB reports, shared in the session chat (not committed; the phone's network/Bluetooth identifiers on one screenshot are not recorded here).
 
@@ -528,6 +528,8 @@ Second phone, **not a target device, UNVERIFIED**: Motorola moto g14 (physical),
 | Read-only filter | PASS | lines blocked 0, no rejection involved |
 
 Reading (not verified): the FTDI control transfers (reset, modem lines) and the bulk write return -1 from the Android USB host stack, and in one report even the product string could not be read. That points to the USB link itself (OTG adapter/cable, OTG power on this phone, an intermittent contact) rather than to the app or the baud rate. The Xiaomi 14T Pro with the same adapter stays PASS (B01–B07). No code change was made for this report.
+
+Retry by the owner, same day (bench, no car; 2 screenshots, not committed): Connect **PASS** — "Connected — USB vLinker FS (FtdiSerialDriver) @ 115200 Bd", USB Diagnostics "Serial session: OPEN", lines sent 46, lines blocked 0, Data Logger ready (Battery analysis profile). No recording or car data in this evidence. Result for the moto g14: the open works sometimes and fails sometimes; the cause is not established. Still UNVERIFIED as a device; no Phase B/C case is claimed on it.
 
 ## Owner bench run 2026-12-15 19:58–20:01 UTC — 0.3.4-phase-c-debug (no car)
 
