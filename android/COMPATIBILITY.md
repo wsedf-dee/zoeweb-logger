@@ -523,13 +523,13 @@ Second phone, **not a target device, UNVERIFIED**: Motorola moto g14 (physical),
 | USB permission prompt on Connect | PASS | the system dialog appeared and was granted |
 | Port open / first write | FAIL | Connect errors: "cannot open the adapter: Reset failed: result=-1", "cannot open the adapter: Init RTS,DTR failed: result=-1", "Error writing 5 bytes at offset 0 of total 5 after 1msec, rc=-1" |
 | Baud setting | no effect | 9600, 38400, 230400 and 115200 tried; the errors come before or below the baud setting |
-| Redacted USB report 1 | partial | session "closed (user)" @ 115200, lines sent 3, lines blocked 0: one open did succeed and sent 3 lines |
+| Redacted USB report 1 (2026-12-25 13:21 UTC) | partial | session "closed (user)" @ 115200, lines sent 3, lines blocked 0: one open did succeed and sent 3 lines |
 | Redacted USB report 2 | FAIL | no port opened; USB product string not readable ("—") |
 | Read-only filter | PASS | lines blocked 0, no rejection involved |
 
 Reading (not verified): the FTDI control transfers (reset, modem lines) and the bulk write return -1 from the Android USB host stack, and in one report even the product string could not be read. That points to the USB link itself (OTG adapter/cable, OTG power on this phone, an intermittent contact) rather than to the app or the baud rate. The Xiaomi 14T Pro with the same adapter stays PASS (B01–B07). No code change was made for this report.
 
-Retry by the owner, same day (bench, no car; 2 screenshots, not committed): Connect **PASS** — "Connected — USB vLinker FS (FtdiSerialDriver) @ 115200 Bd", USB Diagnostics "Serial session: OPEN", lines sent 46, lines blocked 0, Data Logger ready (Battery analysis profile). No recording or car data in this evidence. Result for the moto g14: the open works sometimes and fails sometimes; the cause is not established. Still UNVERIFIED as a device; no Phase B/C case is claimed on it.
+Retry by the owner 2026-12-26 ~19:52 UTC (bench, no car; 2 screenshots and redacted USB report 3 generated 19:52:58 UTC, not committed): Connect **PASS** — "Connected — USB vLinker FS (FtdiSerialDriver) @ 115200 Bd", USB Diagnostics "Serial session: OPEN", lines sent 46, lines blocked 0, Data Logger ready (Battery analysis profile). No recording or car data in this evidence. Result for the moto g14: the open works sometimes and fails sometimes; the cause is not established. Still UNVERIFIED as a device; no Phase B/C case is claimed on it.
 
 ## Owner bench run 2026-12-15 19:58–20:01 UTC — 0.3.4-phase-c-debug (no car)
 
